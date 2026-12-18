@@ -15,7 +15,8 @@ its own design first.
   - `Sources/WoopCore/Models/` shared types the lanes below agree on.
   - `Sources/WoopCore/WhoopAPI/` WHOOP sign-in and API client.
   - `Sources/WoopCore/Strap/` Bluetooth connection to the strap.
-  - `Sources/WoopCore/Store/` local persistence (not created yet).
+  - `Sources/WoopCore/Store/` what is saved on the phone: plain JSON files,
+    not SwiftData, so it can be tested without Xcode.
   - `Sources/WoopCore/Display/` turning numbers into on-screen text.
   - `Tests/WoopCoreTests/` tests, in folders mirroring the sources.
 - `App/` SwiftUI screens, one folder per tab.
@@ -50,7 +51,7 @@ against the shared types in `Models/`.
 |------|------|----------|
 | API | `WhoopAPI/` and its tests | sign-in, token refresh, fetching, `[DaySummary]` |
 | Strap | `Strap/` and its tests | `StrapState`, a stream of `HeartRateSample` |
-| Store | `Store/` and its tests | saving and loading `DaySummary` and heart rate minutes |
+| Store | `Store/` and its tests | saving and loading `DaySummary` and heart rate minutes (built, lives on `main`) |
 | Screens | `App/`, `Display/` and its tests | Today, Live, History, Settings, using sample data until the others land |
 
 Shared files (`Models/`, `Package.swift`, `project.yml`, `Config/`, this file,

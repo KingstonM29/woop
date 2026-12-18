@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import WoopCore
 
 /// Whether the app is signed in to the owner's WHOOP account.
@@ -60,19 +61,56 @@ final class AppModel {
     /// How long to search before giving up and explaining what to check.
     static let strapSearchLimit: Duration = .seconds(15)
 
+    /// How long saved heart rate is kept.
+    static let heartRateRetention: TimeInterval = 30 * 24 * 60 * 60
+
     private let daySource: any DaySource
     private let strapSource: any StrapSource
+    /// Nil means nothing is saved between launches.
+    private let store: WoopStore?
     private var strapTask: Task<Void, Never>?
     private var searchTimeoutTask: Task<Void, Never>?
+    private var minuteAccumulator = HeartRateMinuteAccumulator()
+    private var hasLoadedSaved = false
+    private let log = Logger(subsystem: "Woop", category: "AppModel")
 
-    init(daySource: any DaySource, strapSource: any StrapSource) {
+    init(daySource: any DaySource, strapSource: any StrapSource, store: WoopStore?) {
         self.daySource = daySource
         self.strapSource = strapSource
+        self.store = store
     }
 
-    /// A model running entirely on made-up data.
+    /// A model running entirely on made-up data. It saves to its own folder,
+    /// so sample numbers can never mix with real ones.
     static func sample() -> AppModel {
-        AppModel(daySource: SampleDaySource(), strapSource: SampleStrapSource())
+        let directory = try? WoopStore.defaultDirectory(named: "Sample")
+        return AppModel(
+            daySource: SampleDaySource(),
+            strapSource: SampleStrapSource(),
+            store: directory.map { WoopStore(directory: $0) }
+        )
+    }
+
+    /// Shows what was saved last time, before anything is fetched. Call once
+    /// when the app opens.
+    func loadSaved() async {
+        guard !hasLoadedSaved, let store else { return }
+        hasLoadedSaved = true
+
+        let saved = await store.loadDays()
+        if !saved.days.isEmpty {
+            days = saved.days
+            lastUpdated = saved.lastUpdated
+            // Saved days mean the owner connected before. The API client
+            // will take over deciding this when it is merged in.
+            whoopLink = .connected
+        }
+
+        do {
+            try await store.pruneHeartRate(olderThan: Date.now.addingTimeInterval(-Self.heartRateRetention))
+        } catch {
+            log.error("Could not clear old heart rate: \(error.localizedDescription)")
+        }
     }
 
     /// The most recent WHOOP cycle.
@@ -90,11 +128,12 @@ final class AppModel {
         await refresh()
     }
 
-    func disconnectWhoop() {
+    func disconnectWhoop() async {
         whoopLink = .notConnected
         days = []
         lastUpdated = nil
         refreshProblem = nil
+        await save("removing saved days") { try await $0.deleteDays() }
     }
 
     func refresh() async {
@@ -103,9 +142,12 @@ final class AppModel {
         defer { isRefreshing = false }
 
         do {
-            days = try await daySource.loadDays().sorted { $0.start > $1.start }
-            lastUpdated = .now
+            let fetched = try await daySource.loadDays().sorted { $0.start > $1.start }
+            let now = Date.now
+            days = fetched
+            lastUpdated = now
             refreshProblem = nil
+            await save("saving days") { try await $0.save(days: fetched, updatedAt: now) }
         } catch {
             refreshProblem = "Couldn't reach WHOOP. Showing your last saved numbers."
         }
@@ -128,6 +170,9 @@ final class AppModel {
                     if state != .searching { self.searchTimeoutTask?.cancel() }
                 case .sample(let sample):
                     self.heartRate.append(sample)
+                    if let minute = self.minuteAccumulator.add(sample) {
+                        await self.save("saving heart rate") { try await $0.save(minute: minute) }
+                    }
                 }
             }
         }
@@ -153,15 +198,33 @@ final class AppModel {
         searchTimeoutTask = nil
         strapState = .idle
         heartRate.removeAll()
+
+        // Keep the part-finished minute rather than losing up to a minute.
+        if let minute = minuteAccumulator.finish() {
+            Task { await save("saving heart rate") { try await $0.save(minute: minute) } }
+        }
     }
 
     // MARK: Data
 
     /// Clears everything saved on the phone. Sign-in is kept.
-    func deleteAllData() {
+    func deleteAllData() async {
         days = []
         lastUpdated = nil
         refreshProblem = nil
         heartRate.removeAll()
+        _ = minuteAccumulator.finish()
+        await save("deleting saved data") { try await $0.deleteAll() }
+    }
+
+    /// Runs a storage step. A failure is logged, not shown: what is on screen
+    /// is still right, it just may not be there next launch.
+    private func save(_ what: String, _ work: (WoopStore) async throws -> Void) async {
+        guard let store else { return }
+        do {
+            try await work(store)
+        } catch {
+            log.error("Storage failed while \(what): \(error.localizedDescription)")
+        }
     }
 }

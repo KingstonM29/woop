@@ -9,6 +9,7 @@ struct WoopApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .task { await model.loadSaved() }
         }
     }
 }

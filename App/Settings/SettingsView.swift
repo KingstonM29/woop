@@ -22,11 +22,11 @@ struct SettingsView: View {
                             Task { await model.connectWhoop() }
                         }
                         Button("Disconnect WHOOP", role: .destructive) {
-                            model.disconnectWhoop()
+                            Task { await model.disconnectWhoop() }
                         }
                     case .connected:
                         Button("Disconnect WHOOP", role: .destructive) {
-                            model.disconnectWhoop()
+                            Task { await model.disconnectWhoop() }
                         }
                     }
                 }
@@ -63,7 +63,7 @@ struct SettingsView: View {
                 titleVisibility: .visible
             ) {
                 Button("Delete", role: .destructive) {
-                    model.deleteAllData()
+                    Task { await model.deleteAllData() }
                 }
             } message: {
                 Text("This can't be undone. Your data stays in the WHOOP app.")
