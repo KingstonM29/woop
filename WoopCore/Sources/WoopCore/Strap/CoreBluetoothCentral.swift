@@ -15,6 +15,11 @@ final class CoreBluetoothCentral: NSObject, BluetoothCentral {
 
     private let heartRateService = CBUUID(string: StrapUUIDs.heartRateService)
     private let heartRateMeasurement = CBUUID(string: StrapUUIDs.heartRateMeasurement)
+    private let batteryService = CBUUID(string: StrapUUIDs.batteryService)
+    private let batteryLevel = CBUUID(string: StrapUUIDs.batteryLevel)
+
+    /// The only services the app looks at.
+    private var services: [CBUUID] { [heartRateService, batteryService] }
 
     func activate() {
         guard manager == nil else { return }
@@ -48,7 +53,7 @@ final class CoreBluetoothCentral: NSObject, BluetoothCentral {
         else { return false }
         hold(peripheral)
         if peripheral.state == .connected {
-            peripheral.discoverServices([heartRateService])
+            peripheral.discoverServices(services)
         } else {
             manager.connect(peripheral)
         }
@@ -104,7 +109,7 @@ extension CoreBluetoothCentral: @preconcurrency CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        peripheral.discoverServices([heartRateService])
+        peripheral.discoverServices(services)
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
@@ -123,9 +128,21 @@ extension CoreBluetoothCentral: @preconcurrency CBPeripheralDelegate {
             return
         }
         peripheral.discoverCharacteristics([heartRateMeasurement], for: service)
+        // The battery is a nicety: a strap without one still gives heart rate.
+        if let battery = peripheral.services?.first(where: { $0.uuid == batteryService }) {
+            peripheral.discoverCharacteristics([batteryLevel], for: battery)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
+        if service.uuid == batteryService {
+            guard error == nil,
+                  let level = service.characteristics?.first(where: { $0.uuid == batteryLevel })
+            else { return }
+            peripheral.readValue(for: level)
+            if level.properties.contains(.notify) { peripheral.setNotifyValue(true, for: level) }
+            return
+        }
         guard error == nil,
               let characteristic = service.characteristics?.first(where: { $0.uuid == heartRateMeasurement })
         else {
@@ -146,19 +163,24 @@ extension CoreBluetoothCentral: @preconcurrency CBPeripheralDelegate {
         didUpdateNotificationStateFor characteristic: CBCharacteristic,
         error: (any Error)?
     ) {
+        guard characteristic.uuid == heartRateMeasurement else { return }
         let isReady = error == nil && characteristic.isNotifying
         onEvent?(isReady ? .heartRateReady(peripheral.identifier) : .heartRateUnavailable(peripheral.identifier))
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
-        guard error == nil, characteristic.uuid == heartRateMeasurement, let value = characteristic.value else { return }
-        onEvent?(.heartRateData(peripheral.identifier, value))
+        guard error == nil, let value = characteristic.value else { return }
+        switch characteristic.uuid {
+        case heartRateMeasurement: onEvent?(.heartRateData(peripheral.identifier, value))
+        case batteryLevel: onEvent?(.batteryData(peripheral.identifier, value))
+        default: break
+        }
     }
 
     /// The strap withdrew or replaced its heart rate service. Looking again
     /// reports which.
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
         guard invalidatedServices.contains(where: { $0.uuid == heartRateService }) else { return }
-        peripheral.discoverServices([heartRateService])
+        peripheral.discoverServices(services)
     }
 }

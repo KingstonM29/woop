@@ -10,7 +10,8 @@ opens to three placeholder screens and nothing is connected yet.
 
 - **Today:** recovery, sleep stages (REM, deep, light, awake), steps, resting
   heart rate and HRV, from the official WHOOP API.
-- **Live:** heart rate straight from the strap over Bluetooth.
+- **Live:** heart rate straight from the strap over Bluetooth, with the
+  strap's battery level.
 - **History:** the last 30 days as trends.
 
 Later, as experiments: a strap alarm and wrist gestures.

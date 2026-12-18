@@ -52,7 +52,7 @@ against the shared types in `Models/`.
 | Lane | Owns | Produces |
 |------|------|----------|
 | API | `WhoopAPI/` and its tests | sign-in, token refresh, fetching, `[DaySummary]` (merged, used by the app through `App/Model/WhoopSource.swift`) |
-| Strap | `Strap/` and its tests | `StrapConnection`: `StrapState`, `StrapPrompt`, a stream of `HeartRateSample` (merged, held by `App/Model/AppModel.swift`; the Simulator gets `StrapConnection.simulated()`, launch with `-simulatedStrap <scenario>` to see the others) |
+| Strap | `Strap/` and its tests | `StrapConnection`: `StrapState`, `StrapPrompt`, a stream of `HeartRateSample` (merged, held by `App/Model/AppModel.swift`; the Simulator gets `StrapConnection.simulated()`, launch with `-simulatedStrap <scenario>` to see the others, such as `charging`) |
 | Store | `Store/` and its tests | saving and loading `DaySummary` and heart rate minutes (built, lives on `main`) |
 | Screens | `App/`, `Display/` and its tests | Today, Live, History, Settings |
 
@@ -67,8 +67,8 @@ and keep the change small.
   absolute paths from this Mac in committed files.
 - Do not read, print or copy the contents of `Config/Secrets.xcconfig`. The
   owner fills it in.
-- Part 1 only reads from the strap: standard Heart Rate service (0x180D),
-  no writes, no other services.
+- Part 1 only reads from the strap: the standard Heart Rate service (0x180D)
+  and the standard Battery service (0x180F), no writes, no other services.
 - When part 2 begins: never send the strap's reboot, power-cycle, trim or
   forget-bonds commands, and do nothing that could disturb the official WHOOP
   app's connection.

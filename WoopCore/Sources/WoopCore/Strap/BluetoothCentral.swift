@@ -1,8 +1,8 @@
 import Foundation
 
-/// The phone's Bluetooth, reduced to what the strap connection needs. There is
-/// no way to write to a strap or to name another service, so everything built
-/// on this is read-only.
+/// The phone's Bluetooth, reduced to what the strap connection needs: heart
+/// rate and battery level. There is no way to write to a strap or to name
+/// another service, so everything built on this is read-only.
 @MainActor
 protocol BluetoothCentral: AnyObject {
     var onEvent: ((BluetoothEvent) -> Void)? { get set }
@@ -16,10 +16,10 @@ protocol BluetoothCentral: AnyObject {
     func startScan()
     func stopScan()
 
-    /// Links to the strap and subscribes to its heart rate. The request never
-    /// times out, and repeating it is safe: on a strap that is already linked
-    /// it redoes the subscription. Returns false if iOS no longer knows the
-    /// strap.
+    /// Links to the strap, subscribes to its heart rate and reads its battery
+    /// level if it offers one. The request never times out, and repeating it
+    /// is safe: on a strap that is already linked it redoes both. Returns
+    /// false if iOS no longer knows the strap.
     func connect(to id: UUID) -> Bool
 
     /// Drops every link and pending request except one, including links iOS
@@ -40,6 +40,9 @@ enum BluetoothEvent {
     case heartRateReady(UUID)
     case heartRateUnavailable(UUID)
     case heartRateData(UUID, Data)
+    /// A Battery Level value, read once the strap links and again whenever
+    /// the strap reports a change.
+    case batteryData(UUID, Data)
     /// The link dropped, or could not be made.
     case disconnected(UUID)
 }

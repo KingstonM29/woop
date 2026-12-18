@@ -254,6 +254,8 @@ final class AppModel {
     var strapState: StrapState { strap.state }
     /// What the owner can do about it, if anything.
     var strapPrompt: StrapPrompt? { strap.prompt }
+    /// How charged the strap is, while it is connected and has said.
+    var strapBattery: StrapBattery? { strap.battery }
 
     /// "Find my strap" and "Try again".
     func findStrap() {

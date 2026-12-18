@@ -279,8 +279,14 @@ These are the designer's calls unless marked as the owner's.
 - Remember the peripheral's identifier. Reconnect with a pending connection
   request rather than rescanning. Use the `bluetooth-central` background mode
   and CoreBluetooth state restoration.
-- Part 1 only reads. It discovers no services other than 0x180D and writes
-  nothing to the strap.
+- Read the standard Battery Level (0x2A19 in service 0x180F) when the strap
+  links, and subscribe to it if the strap notifies. Show the percentage only
+  while the strap is connected. A strap without the service still works.
+- A WHOOP 4.0 offers nothing but the level in that service, so charging is a
+  guess: shown once the level rises, dropped when it falls or has not risen
+  for ten minutes.
+- Part 1 only reads. It discovers no services other than 0x180D and 0x180F
+  and writes nothing to the strap.
 
 ### Heart rate storage
 

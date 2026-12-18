@@ -5,6 +5,8 @@ import Foundation
 public enum SimulatedStrapScenario: String, CaseIterable, Sendable {
     /// Found, connected, and stays connected.
     case steady
+    /// Like `steady`, on its charger: the battery level keeps going up.
+    case charging
     /// Nothing nearby.
     case notFound
     /// Two straps nearby, so the owner has to pick.
@@ -95,6 +97,7 @@ final class SimulatedStrap: BluetoothCentral {
             onEvent?(.heartRateUnavailable(id))
         default:
             scheduleLink(.seconds(1)) { $0.sendReading(from: id) }
+            onEvent?(.batteryData(id, Data([78])))
             onEvent?(.heartRateReady(id))
         }
     }
@@ -107,6 +110,9 @@ final class SimulatedStrap: BluetoothCentral {
             return
         }
         scheduleLink(.seconds(1)) { $0.sendReading(from: id) }
+        if scenario == .charging, readingCount.isMultiple(of: 5) {
+            onEvent?(.batteryData(id, Data([UInt8(min(100, 78 + readingCount / 5))])))
+        }
         onEvent?(.heartRateData(id, Self.reading(readingCount)))
     }
 

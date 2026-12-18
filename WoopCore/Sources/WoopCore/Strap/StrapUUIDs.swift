@@ -9,4 +9,11 @@ public enum StrapUUIDs {
 
     /// Standard Heart Rate Measurement characteristic (notify).
     public static let heartRateMeasurement = "2A37"
+
+    /// Standard Bluetooth Battery service.
+    public static let batteryService = "180F"
+
+    /// Standard Battery Level characteristic (read, and notify on some
+    /// devices): one byte, 0 to 100.
+    public static let batteryLevel = "2A19"
 }

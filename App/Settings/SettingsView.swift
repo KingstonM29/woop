@@ -41,6 +41,9 @@ struct SettingsView: View {
 
                 Section("Strap") {
                     LabeledContent("Status", value: strapStatus)
+                    if let battery = model.strapBattery {
+                        LabeledContent("Battery", value: battery.longText)
+                    }
                     if let remembered = model.strap.rememberedStrap {
                         LabeledContent("Remembered", value: remembered.name)
                     }

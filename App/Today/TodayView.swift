@@ -11,6 +11,9 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             content
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    StrapUnreachableWarning(state: model.strapState)
+                }
                 .navigationTitle("Today")
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
@@ -20,6 +23,13 @@ struct TodayView: View {
                     // "Today", and VoiceOver still reads the title above.
                     ToolbarItem(placement: .principal) {
                         WoopWordmark()
+                    }
+                    // Only there while the strap is connected and has said.
+                    if let battery = model.strapBattery {
+                        ToolbarItem(placement: batteryPlacement) {
+                            StrapBatteryLabel(battery: battery)
+                                .padding(.horizontal, 4)
+                        }
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
@@ -38,6 +48,15 @@ struct TodayView: View {
                 Task { await model.refresh() }
             }
         }
+    }
+
+    /// Opposite the Settings button.
+    private var batteryPlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarLeading
+        #else
+        .navigation
+        #endif
     }
 
     @ViewBuilder
@@ -138,6 +157,48 @@ struct TodayView: View {
             }
         }
         .refreshable { await model.refresh() }
+    }
+}
+
+/// Says so when the phone itself is why the strap cannot be reached. The
+/// strap only reports these states once the owner has looked for a strap, so
+/// someone who never connected one is not nagged.
+private struct StrapUnreachableWarning: View {
+    let state: StrapState
+
+    var body: some View {
+        if let text {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(text.title)
+                        .font(.subheadline.weight(.semibold))
+                    Text(text.detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "antenna.radiowaves.left.and.right.slash")
+                    .foregroundStyle(.orange)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal)
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var text: (title: String, detail: String)? {
+        switch state {
+        case .bluetoothOff:
+            ("Bluetooth is off", "Turn it on in Settings to see your live heart rate and strap battery.")
+        case .permissionDenied:
+            ("Bluetooth isn't allowed", "Allow Bluetooth for Woop in Settings to reach your strap.")
+        case .idle, .searching, .connecting, .connected, .reconnecting:
+            nil
+        }
     }
 }
 

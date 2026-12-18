@@ -600,4 +600,156 @@ struct StrapConnectionTests {
         sendHeartRate(72)
         #expect(await kept.first(1).map(\.beatsPerMinute) == [72])
     }
+
+    // MARK: Battery
+
+    func sendBattery(_ percent: UInt8, from strap: Strap? = nil) {
+        central.send(.batteryData((strap ?? whoop).id, Data([percent])))
+    }
+
+    @Test func showsTheBatteryOfTheConnectedStrap() {
+        let connection = launchAndConnect()
+        #expect(connection.battery == nil)
+
+        sendBattery(72)
+        #expect(connection.battery?.percent == 72)
+
+        sendBattery(71)
+        #expect(connection.battery?.percent == 71)
+    }
+
+    @Test func keepsABatteryLevelThatArrivesBeforeHeartRate() {
+        let connection = launch()
+        connection.findStrap()
+        central.send(.radio(.on))
+        central.send(.found(whoop))
+        clock.advance(by: .seconds(2))
+        #expect(connection.state == .connecting)
+
+        sendBattery(64)
+        #expect(connection.battery == nil)
+
+        central.send(.heartRateReady(whoop.id))
+        #expect(connection.battery?.percent == 64)
+    }
+
+    @Test func hidesTheBatteryWhenTheStrapDropsOut() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+
+        central.send(.disconnected(whoop.id))
+        #expect(connection.battery == nil)
+
+        // The old level is not shown again: the strap may have been charged
+        // or drained while it was away.
+        central.send(.heartRateReady(whoop.id))
+        #expect(connection.state == .connected)
+        #expect(connection.battery == nil)
+
+        sendBattery(90)
+        #expect(connection.battery?.percent == 90)
+    }
+
+    @Test func hidesTheBatteryWhenBluetoothGoesOff() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+
+        central.send(.radio(.off))
+        #expect(connection.battery == nil)
+
+        central.send(.radio(.on))
+        central.send(.heartRateReady(whoop.id))
+        #expect(connection.battery == nil)
+    }
+
+    @Test func forgettingTheStrapForgetsItsBattery() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+
+        connection.forgetStrap()
+        #expect(connection.battery == nil)
+
+        connection.findStrap()
+        central.send(.found(whoop))
+        clock.advance(by: .seconds(2))
+        central.send(.heartRateReady(whoop.id))
+        #expect(connection.battery == nil)
+    }
+
+    @Test func ignoresTheBatteryOfAnotherStrap() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+        sendBattery(5, from: otherWhoop)
+        #expect(connection.battery?.percent == 72)
+    }
+
+    @Test func ignoresABatteryLevelThatIsNotAPercentage() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+        sendBattery(200)
+        central.send(.batteryData(whoop.id, Data()))
+        #expect(connection.battery?.percent == 72)
+    }
+
+    // MARK: Charging
+
+    /// The strap does not say when it is charging, so a rising level stands
+    /// in for it.
+
+    @Test func showsChargingOnceTheLevelRises() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+        #expect(connection.battery?.isCharging == false)
+
+        sendBattery(73)
+        #expect(connection.battery?.isCharging == true)
+
+        // The strap repeating itself changes nothing.
+        sendBattery(73)
+        #expect(connection.battery?.isCharging == true)
+    }
+
+    @Test func stopsShowingChargingWhenTheLevelDrops() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+        sendBattery(73)
+        sendBattery(72)
+        #expect(connection.battery?.isCharging == false)
+        #expect(connection.battery?.percent == 72)
+    }
+
+    @Test func stopsShowingChargingTenMinutesAfterTheLastRise() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+        sendBattery(73)
+        clock.advance(by: .seconds(9 * 60))
+        #expect(connection.battery?.isCharging == true)
+
+        sendBattery(74)
+        clock.advance(by: .seconds(9 * 60))
+        #expect(connection.battery?.isCharging == true)
+
+        clock.advance(by: .seconds(60))
+        #expect(connection.battery?.isCharging == false)
+        #expect(connection.battery?.percent == 74)
+    }
+
+    @Test func doesNotCarryChargingAcrossADropOut() {
+        let connection = launchAndConnect()
+        sendBattery(72)
+        sendBattery(73)
+
+        central.send(.disconnected(whoop.id))
+        central.send(.heartRateReady(whoop.id))
+        // Higher than before the gap, but nothing in this link to compare
+        // it with.
+        sendBattery(80)
+        #expect(connection.battery?.percent == 80)
+        #expect(connection.battery?.isCharging == false)
+
+        // The old ten-minute limit went with the old link.
+        sendBattery(81)
+        clock.advance(by: .seconds(9 * 60))
+        #expect(connection.battery?.isCharging == true)
+    }
 }

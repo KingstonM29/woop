@@ -87,7 +87,11 @@ struct LiveView: View {
 
     private var liveReadout: some View {
         VStack(spacing: 24) {
-            StrapStatusLabel(state: model.strapState, noHeartRate: model.strapPrompt == .noHeartRate)
+            StrapStatusLabel(
+                state: model.strapState,
+                noHeartRate: model.strapPrompt == .noHeartRate,
+                battery: model.strapBattery
+            )
 
             VStack(spacing: 0) {
                 Text(model.heartRate.current.map(String.init) ?? "–")
@@ -125,6 +129,7 @@ private struct StrapStatusLabel: View {
     let state: StrapState
     /// The strap is linked but has no heart rate to offer.
     let noHeartRate: Bool
+    let battery: StrapBattery?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -141,6 +146,10 @@ private struct StrapStatusLabel: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            if let battery {
+                StrapBatteryLabel(battery: battery)
+                    .padding(.leading, 8)
+            }
         }
     }
 
