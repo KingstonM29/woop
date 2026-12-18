@@ -42,12 +42,14 @@ func sleepJSON(
     id: String = nightSleepID,
     cycle: Int = 501,
     start: String = "2026-03-04T06:10:20.500Z",
+    end: String? = "2026-03-04T13:55:20.500Z",
     nap: Bool = false,
     scoring: String = scoredSleep()
 ) -> String {
-    """
+    let end = end.map { #""end": "\#($0)", "# } ?? ""
+    return """
     {"id": "\(id)", "cycle_id": \(cycle), "user_id": 7, "start": "\(start)",
-     "end": "2026-03-04T13:55:20.500Z", "nap": \(nap), \(scoring)}
+     \(end)"timezone_offset": "+02:00", "nap": \(nap), \(scoring)}
     """
 }
 

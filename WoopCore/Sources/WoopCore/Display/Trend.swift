@@ -19,19 +19,21 @@ public struct TrendPoint: Equatable, Identifiable, Sendable {
 
 public enum Trend {
     /// Turns days into chart points, oldest first. Days where `value` returns
-    /// nil are left out, which shows as a gap rather than a zero. If two
-    /// cycles start on the same local day, the later one wins.
+    /// nil are left out, which shows as a gap rather than a zero. Each
+    /// point sits on the day its cycle is labelled with (`localDay`). If two
+    /// cycles share a day, the later one wins, judged by the same moment the
+    /// label uses.
     public static func points(
         from days: [DaySummary],
         calendar: Calendar = .current,
         value: (DaySummary) -> Double?
     ) -> [TrendPoint] {
-        var latestByDay: [Date: (start: Date, value: Double)] = [:]
+        var latestByDay: [Date: (moment: Date, value: Double)] = [:]
         for day in days {
             guard let number = value(day) else { continue }
-            let key = calendar.startOfDay(for: day.localStartDay(calendar: calendar))
-            if let existing = latestByDay[key], existing.start >= day.start { continue }
-            latestByDay[key] = (day.start, number)
+            let key = calendar.startOfDay(for: day.localDay(calendar: calendar))
+            if let existing = latestByDay[key], existing.moment >= day.dayMoment { continue }
+            latestByDay[key] = (day.dayMoment, number)
         }
 
         var points: [TrendPoint] = []

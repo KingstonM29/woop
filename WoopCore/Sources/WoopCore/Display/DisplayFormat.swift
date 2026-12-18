@@ -36,13 +36,22 @@ public enum DisplayFormat {
 }
 
 extension DaySummary {
-    /// The calendar day this cycle started on, in the timezone the owner was
-    /// in at the time, as a date in the current calendar. Used to label the
-    /// day so that travelling does not shift old days.
-    public func localStartDay(calendar: Calendar = .current) -> Date {
+    /// The moment that decides which day this cycle is: when the owner woke
+    /// up, or the cycle's start if WHOOP gave no wake time.
+    ///
+    /// A cycle starts on falling asleep, usually late the evening before, so
+    /// its start alone would label most days one date early.
+    var dayMoment: Date { wakeTime ?? start }
+
+    /// The calendar day this cycle is labelled with: the date the owner woke
+    /// up on (or, without a wake time, the date the cycle started), in the
+    /// timezone the owner was in at the time, as a date in the given
+    /// calendar. Using the cycle's own timezone means travelling does not
+    /// shift old days.
+    public func localDay(calendar: Calendar = .current) -> Date {
         var cycleCalendar = Calendar(identifier: .gregorian)
         cycleCalendar.timeZone = TimeZone(secondsFromGMT: timezoneOffset) ?? .gmt
-        let parts = cycleCalendar.dateComponents([.year, .month, .day], from: start)
-        return calendar.date(from: parts) ?? start
+        let parts = cycleCalendar.dateComponents([.year, .month, .day], from: dayMoment)
+        return calendar.date(from: parts) ?? dayMoment
     }
 }

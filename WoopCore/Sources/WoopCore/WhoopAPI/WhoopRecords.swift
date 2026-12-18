@@ -103,10 +103,12 @@ struct WhoopSleep: Decodable, Sendable {
     var cycleId: Int
     var isNap: Bool
     var start: Date
+    /// When the sleep ended. A record without one still counts as a sleep.
+    var end: Date?
     var score: WhoopScore<Score>
 
     private enum CodingKeys: String, CodingKey {
-        case id, cycleId, start
+        case id, cycleId, start, end
         case isNap = "nap"
     }
 
@@ -116,6 +118,7 @@ struct WhoopSleep: Decodable, Sendable {
         cycleId = try container.decode(Int.self, forKey: .cycleId)
         isNap = try container.decode(Bool.self, forKey: .isNap)
         start = try container.decode(Date.self, forKey: .start)
+        end = try container.decodeIfPresent(Date.self, forKey: .end)
         score = try WhoopScore(from: decoder)
     }
 }

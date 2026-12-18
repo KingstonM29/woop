@@ -180,7 +180,7 @@ private struct DayRow: View {
 
     var body: some View {
         HStack {
-            Text(day.localStartDay().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+            Text(day.localDay().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
             Spacer()
             Text(day.recoveryPercent.map(DisplayFormat.percent) ?? "–")
                 .frame(minWidth: 52, alignment: .trailing)
@@ -202,7 +202,7 @@ struct DayDetailView: View {
         List {
             DaySummarySections(day: day)
         }
-        .navigationTitle(day.localStartDay().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        .navigationTitle(day.localDay().formatted(.dateTime.weekday(.wide).day().month(.wide)))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

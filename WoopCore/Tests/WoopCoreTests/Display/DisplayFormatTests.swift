@@ -46,21 +46,67 @@ import Testing
         #expect(stages.asleep == 600)
     }
 
-    @Test func localStartDayUsesTheCyclesOwnTimezone() throws {
-        // 2026-12-18 03:30 UTC is still 17 December for someone at UTC-8.
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = .gmt
-        let start = try #require(utc.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 3, minute: 30)))
-        let day = DaySummary(id: 1, start: start, timezoneOffset: -8 * 3600)
+    // MARK: Which day a cycle is
 
-        // Read the label in a calendar far from both, to prove the device's
-        // current timezone does not shift the day.
+    private var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }
+
+    /// A time in December 2026, UTC.
+    private func december(_ day: Int, hour: Int, minute: Int = 0) throws -> Date {
+        try #require(utc.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute)))
+    }
+
+    /// The day of the month the cycle is labelled with, read in a calendar
+    /// far from the cycle's own timezone, to prove the device's current
+    /// timezone does not shift the day.
+    private func labelledDay(_ day: DaySummary) throws -> DateComponents {
         var tokyo = Calendar(identifier: .gregorian)
         tokyo.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
-        let label = tokyo.dateComponents([.year, .month, .day], from: day.localStartDay(calendar: tokyo))
+        return tokyo.dateComponents([.year, .month, .day], from: day.localDay(calendar: tokyo))
+    }
 
-        #expect(label.year == 2026)
-        #expect(label.month == 12)
-        #expect(label.day == 17)
+    @Test func aDayIsLabelledWithTheDateTheOwnerWokeUp() throws {
+        // Asleep at 23:00 on the 14th, awake at 06:45 on the 15th, at UTC+0.
+        // The day lived is the 15th, though the cycle started on the 14th.
+        let day = DaySummary(
+            id: 1, start: try december(14, hour: 23), timezoneOffset: 0,
+            wakeTime: try december(15, hour: 6, minute: 45)
+        )
+        #expect(try labelledDay(day) == DateComponents(year: 2026, month: 12, day: 15))
+    }
+
+    @Test func fallingAsleepAfterMidnightKeepsTheSameDate() throws {
+        let day = DaySummary(
+            id: 1, start: try december(15, hour: 0, minute: 40), timezoneOffset: 0,
+            wakeTime: try december(15, hour: 8)
+        )
+        #expect(try labelledDay(day) == DateComponents(year: 2026, month: 12, day: 15))
+    }
+
+    @Test func theWakeDateIsReadInTheCyclesOwnTimezone() throws {
+        // Asleep 22:30 on the 16th and awake 06:30 on the 17th for someone at
+        // UTC-8. In UTC both times fall on the 17th (06:30 and 14:30).
+        let day = DaySummary(
+            id: 1, start: try december(17, hour: 6, minute: 30), timezoneOffset: -8 * 3600,
+            wakeTime: try december(17, hour: 14, minute: 30)
+        )
+        #expect(try labelledDay(day) == DateComponents(year: 2026, month: 12, day: 17))
+
+        // At UTC+10 the same kind of night wakes on the 18th locally while
+        // it is still the 17th in UTC.
+        let east = DaySummary(
+            id: 2, start: try december(17, hour: 13), timezoneOffset: 10 * 3600,
+            wakeTime: try december(17, hour: 20, minute: 30)
+        )
+        #expect(try labelledDay(east) == DateComponents(year: 2026, month: 12, day: 18))
+    }
+
+    @Test func withoutAWakeTimeADayIsLabelledWithTheDateTheCycleStarted() throws {
+        // 2026-12-18 03:30 UTC is still 17 December for someone at UTC-8.
+        let day = DaySummary(id: 1, start: try december(18, hour: 3, minute: 30), timezoneOffset: -8 * 3600)
+        #expect(try labelledDay(day) == DateComponents(year: 2026, month: 12, day: 17))
     }
 }

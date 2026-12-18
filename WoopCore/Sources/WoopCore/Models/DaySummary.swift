@@ -28,19 +28,25 @@ public struct SleepStages: Hashable, Codable, Sendable {
 }
 
 /// Everything the Today screen and one row of History show for one WHOOP
-/// cycle (one wake-to-wake "day"). This is the shape the screens read and the
-/// store hands out; the API client's job is to produce it.
+/// cycle. A cycle runs from falling asleep to falling asleep again, so the
+/// "day" the owner lived starts at `wakeTime`, not at `start`. This is the
+/// shape the screens read and the store hands out; the API client's job is to
+/// produce it.
 ///
 /// A nil value means WHOOP has no number for it (not yet, or not at all);
 /// the matching state says which.
 public struct DaySummary: Hashable, Identifiable, Codable, Sendable {
     /// The WHOOP cycle id.
     public var id: Int
-    /// When the cycle started.
+    /// When the cycle started: when the owner fell asleep.
     public var start: Date
     /// Offset from UTC in seconds at the start of the cycle, used to label
     /// the day with the local date.
     public var timezoneOffset: Int
+    /// When the owner woke up: the end of the cycle's main sleep, never a
+    /// nap. Nil when WHOOP has no sleep for the cycle, and for days saved
+    /// before this was recorded.
+    public var wakeTime: Date?
 
     public var recoveryState: ScoreState?
     public var recoveryPercent: Int?
@@ -51,7 +57,7 @@ public struct DaySummary: Hashable, Identifiable, Codable, Sendable {
     public var sleepState: ScoreState?
     public var sleep: SleepStages?
 
-    /// Steps since waking. WHOOP counts per cycle, not per calendar day.
+    /// Steps in this cycle. WHOOP counts per cycle, not per calendar day.
     public var steps: Int?
 
     public init(
@@ -64,11 +70,13 @@ public struct DaySummary: Hashable, Identifiable, Codable, Sendable {
         hrvMilliseconds: Double? = nil,
         sleepState: ScoreState? = nil,
         sleep: SleepStages? = nil,
-        steps: Int? = nil
+        steps: Int? = nil,
+        wakeTime: Date? = nil
     ) {
         self.id = id
         self.start = start
         self.timezoneOffset = timezoneOffset
+        self.wakeTime = wakeTime
         self.recoveryState = recoveryState
         self.recoveryPercent = recoveryPercent
         self.restingHeartRate = restingHeartRate

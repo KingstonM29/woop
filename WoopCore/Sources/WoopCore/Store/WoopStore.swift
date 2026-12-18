@@ -22,8 +22,10 @@ public struct SavedDays: Equatable, Sendable {
 /// always be fetched from WHOOP again, so a file that cannot be read is
 /// treated as empty rather than as an error: the next save replaces it.
 public actor WoopStore {
-    /// Bumped if the file layout ever changes. Files with another version
-    /// are treated as empty.
+    /// Bumped if the file layout changes in a way old files cannot be read
+    /// as. Files with another version are treated as empty. A new optional
+    /// field (such as a day's wake time) needs no bump: files written
+    /// without it still load, with the field empty.
     static let fileVersion = 1
 
     private let directory: URL

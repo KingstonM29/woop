@@ -20,7 +20,7 @@ private final class TemporaryFolder {
     private let folder = TemporaryFolder()
     private let base = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func day(_ id: Int, daysAfterBase: Int, steps: Int? = nil) -> DaySummary {
+    private func day(_ id: Int, daysAfterBase: Int, steps: Int? = nil, wakeTime: Date? = nil) -> DaySummary {
         DaySummary(
             id: id,
             start: base.addingTimeInterval(Double(daysAfterBase) * 86_400),
@@ -31,7 +31,8 @@ private final class TemporaryFolder {
             hrvMilliseconds: 61.5,
             sleepState: .scored,
             sleep: SleepStages(rem: 6000, deep: 5100, light: 13_800, awake: 1020),
-            steps: steps
+            steps: steps,
+            wakeTime: wakeTime
         )
     }
 
@@ -52,9 +53,71 @@ private final class TemporaryFolder {
 
     @Test func everyFieldSurvivesSavingAndLoading() async throws {
         let store = WoopStore(directory: folder.url)
-        let original = day(7, daysAfterBase: 0, steps: 8412)
+        let original = day(7, daysAfterBase: 0, steps: 8412, wakeTime: base.addingTimeInterval(27_300.5))
         try await store.save(days: [original], updatedAt: base)
         #expect(await store.loadDays().days == [original])
+    }
+
+    @Test func theWakeTimeSurvivesSavingAndLoading() async throws {
+        let wake = base.addingTimeInterval(27_300.5)
+        try await WoopStore(directory: folder.url).save(
+            days: [day(1, daysAfterBase: 0, wakeTime: wake), day(2, daysAfterBase: 1)], updatedAt: base
+        )
+        let reopened = WoopStore(directory: folder.url)
+        #expect(await reopened.loadDays().days.map(\.wakeTime) == [nil, wake])
+    }
+
+    /// days.json in the shape the app wrote before days had a wake time.
+    /// Times are seconds since 2001, as `JSONEncoder` writes a `Date`.
+    private static let fileFromBeforeWakeTimes = """
+        {"version":1,"lastUpdated":821692800,"days":[\
+        {"id":42,"start":821664000.5,"timezoneOffset":3600,"recoveryState":"SCORED",\
+        "recoveryPercent":64,"restingHeartRate":55,"hrvMilliseconds":61.5,"sleepState":"SCORED",\
+        "sleep":{"rem":6000,"deep":5100,"light":13800,"awake":1020},"steps":8412},\
+        {"id":41,"start":821577600,"timezoneOffset":3600,"sleepState":"PENDING_SCORE"}]}
+        """
+
+    @Test func daysSavedBeforeWakeTimesStillLoad() async throws {
+        try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+        try Data(Self.fileFromBeforeWakeTimes.utf8).write(to: folder.url.appendingPathComponent("days.json"))
+
+        let saved = await WoopStore(directory: folder.url).loadDays()
+        #expect(saved.lastUpdated == Date(timeIntervalSinceReferenceDate: 821_692_800))
+        #expect(saved.days == [
+            DaySummary(
+                id: 42,
+                start: Date(timeIntervalSinceReferenceDate: 821_664_000.5),
+                timezoneOffset: 3600,
+                recoveryState: .scored,
+                recoveryPercent: 64,
+                restingHeartRate: 55,
+                hrvMilliseconds: 61.5,
+                sleepState: .scored,
+                sleep: SleepStages(rem: 6000, deep: 5100, light: 13_800, awake: 1020),
+                steps: 8412
+            ),
+            DaySummary(
+                id: 41,
+                start: Date(timeIntervalSinceReferenceDate: 821_577_600),
+                timezoneOffset: 3600,
+                sleepState: .pending
+            ),
+        ])
+    }
+
+    @Test func aFreshFetchGivesAnOldSavedDayItsWakeTime() async throws {
+        try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+        try Data(Self.fileFromBeforeWakeTimes.utf8).write(to: folder.url.appendingPathComponent("days.json"))
+        let store = WoopStore(directory: folder.url)
+
+        var refetched = try #require(await store.loadDays().days.first)
+        let wake = refetched.start.addingTimeInterval(27_000)
+        refetched.wakeTime = wake
+        try await store.save(days: [refetched], updatedAt: base)
+
+        let saved = await store.loadDays().days
+        #expect(saved.map(\.id) == [42, 41])
+        #expect(saved.map(\.wakeTime) == [wake, nil])
     }
 
     @Test func dataIsStillThereForANewStoreOnTheSameFolder() async throws {

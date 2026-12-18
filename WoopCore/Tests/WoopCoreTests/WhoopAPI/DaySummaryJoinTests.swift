@@ -27,7 +27,8 @@ import Testing
                 hrvMilliseconds: 48.25,
                 sleepState: .scored,
                 sleep: SleepStages(rem: 5400.5, deep: 6900, light: 14400, awake: 1200),
-                steps: 6421
+                steps: 6421,
+                wakeTime: Date(timeIntervalSince1970: 1_772_632_520.5)
             )
         ])
     }
@@ -38,6 +39,7 @@ import Testing
         #expect(day.sleepState == nil)
         #expect(day.recoveryPercent == nil)
         #expect(day.sleep == nil)
+        #expect(day.wakeTime == nil)
     }
 
     @Test(arguments: [("PENDING_SCORE", ScoreState.pending), ("UNSCORABLE", .unscorable)])
@@ -95,6 +97,66 @@ import Testing
         let named = sleepJSON()
         #expect(try join(recoveries: [recoveryJSON()], sleeps: [earlier, named]).map(\.sleep?.rem) == [5400.5])
         #expect(try join(sleeps: [named, earlier]).map(\.sleep?.rem) == [1])
+    }
+
+    // MARK: Wake time
+
+    /// Seconds since 1970 for a time on 4 March 2026, UTC.
+    private func march4(hour: Int, minute: Int = 0) -> Date {
+        Date(timeIntervalSince1970: 1_772_582_400 + Double(hour * 3600 + minute * 60))
+    }
+
+    @Test func theWakeTimeIsTheEndOfTheMainSleep() throws {
+        let night = sleepJSON(start: "2026-03-03T21:40:00.000Z", end: "2026-03-04T05:15:00.000Z")
+        #expect(try join(sleeps: [night]).map(\.wakeTime) == [march4(hour: 5, minute: 15)])
+    }
+
+    @Test func aNapNeverSuppliesTheWakeTime() throws {
+        let nap = sleepJSON(
+            id: napID, start: "2026-03-04T12:00:00.000Z", end: "2026-03-04T12:45:00.000Z", nap: true
+        )
+        let night = sleepJSON(start: "2026-03-03T21:40:00.000Z", end: "2026-03-04T05:15:00.000Z")
+        #expect(try join(sleeps: [nap]).map(\.wakeTime) == [nil])
+        #expect(try join(sleeps: [nap, night]).map(\.wakeTime) == [march4(hour: 5, minute: 15)])
+        #expect(
+            try join(recoveries: [recoveryJSON(sleep: napID)], sleeps: [night, nap]).map(\.wakeTime)
+                == [march4(hour: 5, minute: 15)]
+        )
+    }
+
+    @Test func withTwoSleepsTheWakeTimeComesFromTheSameOneAsTheStages() throws {
+        let first = sleepJSON(
+            id: otherSleepID, start: "2026-03-03T21:40:00.000Z", end: "2026-03-04T01:10:00.000Z",
+            scoring: scoredSleep(remMilliseconds: 1000)
+        )
+        let named = sleepJSON(start: "2026-03-04T02:00:00.000Z", end: "2026-03-04T06:30:00.000Z")
+
+        // The recovery names the second sleep, so both come from it.
+        let withRecovery = try #require(try join(recoveries: [recoveryJSON()], sleeps: [first, named]).first)
+        #expect(withRecovery.wakeTime == march4(hour: 6, minute: 30))
+        #expect(withRecovery.sleep?.rem == 5400.5)
+
+        // With no recovery to say, the sleep that started the cycle counts.
+        let withoutRecovery = try #require(try join(sleeps: [named, first]).first)
+        #expect(withoutRecovery.wakeTime == march4(hour: 1, minute: 10))
+        #expect(withoutRecovery.sleep?.rem == 1)
+    }
+
+    @Test func anUnscoredSleepStillGivesAWakeTime() throws {
+        let pending = sleepJSON(end: "2026-03-04T05:15:00.000Z", scoring: #""score_state": "PENDING_SCORE""#)
+        let day = try #require(try join(sleeps: [pending]).first)
+        #expect(day.sleepState == .pending)
+        #expect(day.wakeTime == march4(hour: 5, minute: 15))
+    }
+
+    @Test func aSleepWithoutAnEndStillCountsButGivesNoWakeTime() throws {
+        let day = try #require(try join(sleeps: [sleepJSON(end: nil)]).first)
+        #expect(day.sleepState == .scored)
+        #expect(day.wakeTime == nil)
+    }
+
+    @Test func anUnreadableSleepEndIsUnreadable() {
+        #expect(throws: WhoopError.unreadableResponse) { try join(sleeps: [sleepJSON(end: "this morning")]) }
     }
 
     // MARK: Several days

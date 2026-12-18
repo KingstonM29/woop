@@ -98,8 +98,9 @@ WHOOP API (from developer.whoop.com, read 2026-12-18):
   10 WHOOP members, which is fine for one person.
 - There is no heart rate time series in the API, only per-cycle and per-workout
   average and max, and resting heart rate on recovery.
-- Steps are `step_count` on the cycle. A WHOOP cycle runs from one wake to the
-  next, not midnight to midnight.
+- Steps are `step_count` on the cycle itself, beside `score`, not inside it. A
+  WHOOP cycle runs from falling asleep to falling asleep again, not midnight
+  to midnight: the sleep that starts a cycle belongs to it.
 
 Strap:
 - With "Broadcast Heart Rate" switched on in the WHOOP app, a WHOOP 4.0
@@ -191,8 +192,11 @@ Three tabs, plus a Settings screen reached from Today.
   resting heart rate. A missing day is a gap, not a zero.
 - Below them, a list of days, newest first. Tapping a day shows that day in the
   same layout as Today.
-- A day is a WHOOP cycle, labelled with the local date the cycle started,
-  using the cycle's own timezone offset.
+- A day is a WHOOP cycle, labelled with the local date the owner woke up (the
+  end of the cycle's main sleep, never a nap), using the cycle's own timezone
+  offset. A cycle starts the evening before, so its start date would usually
+  be one day early. If there is no wake time, the label falls back to the
+  local date the cycle started. The charts place each day the same way.
 
 ### Settings
 
@@ -252,10 +256,11 @@ These are the designer's calls unless marked as the owner's.
   cycle by `cycle_id`.
 - Fields used:
   - Cycle: `id`, `start`, `end`, `timezone_offset`, `score_state`,
-    `score.step_count`.
+    `step_count` (on the cycle, not under `score`).
   - Recovery: `cycle_id`, `sleep_id`, `score_state`, `score.recovery_score`,
     `score.resting_heart_rate`, `score.hrv_rmssd_milli`.
-  - Sleep: `id`, `cycle_id`, `nap`, `score_state`, `start`, `end`,
+  - Sleep: `id`, `cycle_id`, `nap`, `score_state`, `start`, `end` (the wake
+    time, taken from the main sleep),
     `score.stage_summary.total_in_bed_time_milli`,
     `total_awake_time_milli`, `total_light_sleep_time_milli`,
     `total_slow_wave_sleep_time_milli`, `total_rem_sleep_time_milli`.

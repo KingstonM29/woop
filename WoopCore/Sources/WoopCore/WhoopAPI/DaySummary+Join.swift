@@ -3,6 +3,10 @@ import Foundation
 extension DaySummary {
     /// One summary per cycle, newest first. A record that shifted onto the
     /// next page while paging can appear twice; the later copy counts.
+    ///
+    /// A cycle's main sleep is the one its recovery names, or else its
+    /// earliest sleep that is not a nap (the sleep that starts the cycle).
+    /// The main sleep supplies the stages and, by its end, the wake time.
     static func join(cycles: [WhoopCycle], recoveries: [WhoopRecovery], sleeps: [WhoopSleep]) -> [DaySummary] {
         let recoveryByCycle = latest(recoveries, by: \.cycleId)
         let sleepsByCycle = Dictionary(
@@ -30,7 +34,8 @@ extension DaySummary {
             hrvMilliseconds: recoveryScore?.hrvRmssdMilli,
             sleepState: mainSleep?.score.state,
             sleep: (mainSleep?.score.value?.stageSummary).map(SleepStages.init),
-            steps: cycle.stepCount
+            steps: cycle.stepCount,
+            wakeTime: mainSleep?.end
         )
     }
 }
