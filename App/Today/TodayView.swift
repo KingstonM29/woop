@@ -25,7 +25,6 @@ struct TodayView: View {
         .sheet(isPresented: $showingSettings) {
             SettingsView()
         }
-        .task { await model.refresh() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await model.refresh() }
@@ -36,16 +35,36 @@ struct TodayView: View {
     @ViewBuilder
     private var content: some View {
         switch model.whoopLink {
+        case .keyMissing:
+            ContentUnavailableView {
+                Label("WHOOP key missing", systemImage: "key")
+            } description: {
+                Text("This copy of the app was built without a WHOOP developer key. Add yours to Config/Secrets.xcconfig and install the app again. The README has the steps.")
+            } actions: {
+                Button("Try with sample data") {
+                    Task { await model.useSampleData() }
+                }
+                .buttonStyle(.bordered)
+            }
+
         case .notConnected:
             ContentUnavailableView {
                 Label("Connect WHOOP", systemImage: "bed.double")
             } description: {
-                Text("Sign in to your WHOOP account to see your sleep, recovery and steps.")
-            } actions: {
-                Button("Connect WHOOP") {
-                    Task { await model.connectWhoop() }
+                if let problem = model.signInProblem {
+                    Text(problem)
+                } else if model.showsSampleDays {
+                    Text("Sample mode. Connecting shows made-up numbers, not your WHOOP.")
+                } else {
+                    Text("Sign in to your WHOOP account to see your sleep, recovery and steps.")
                 }
-                .buttonStyle(.borderedProminent)
+            } actions: {
+                if model.isSigningIn {
+                    ProgressView()
+                } else {
+                    ConnectWhoopButton()
+                        .buttonStyle(.borderedProminent)
+                }
             }
 
         case .connected, .needsReconnect:
@@ -54,11 +73,29 @@ struct TodayView: View {
             } else if model.isRefreshing {
                 ProgressView("Loading from WHOOP")
             } else {
-                ContentUnavailableView(
-                    "Nothing from WHOOP yet",
-                    systemImage: "clock",
-                    description: Text(model.refreshProblem ?? "Open the WHOOP app so it can sync, then pull down to refresh.")
-                )
+                nothingYet
+            }
+        }
+    }
+
+    private var nothingYet: some View {
+        ContentUnavailableView {
+            Label("Nothing from WHOOP yet", systemImage: "clock")
+        } description: {
+            if model.whoopLink == .needsReconnect {
+                Text("WHOOP needs you to sign in again.")
+            } else {
+                Text(model.refreshProblem ?? "Open the WHOOP app so it can sync, then try again.")
+            }
+        } actions: {
+            if model.whoopLink == .needsReconnect {
+                ConnectWhoopButton("Reconnect WHOOP")
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Try again") {
+                    Task { await model.refresh() }
+                }
+                .buttonStyle(.bordered)
             }
         }
     }
@@ -67,11 +104,9 @@ struct TodayView: View {
         List {
             if model.whoopLink == .needsReconnect {
                 Section {
-                    Button("Reconnect WHOOP") {
-                        Task { await model.connectWhoop() }
-                    }
+                    ConnectWhoopButton("Reconnect WHOOP")
                 } footer: {
-                    Text("WHOOP needs you to sign in again. These are your last saved numbers.")
+                    Text(model.signInProblem ?? "WHOOP needs you to sign in again. These are your last saved numbers.")
                 }
             }
 

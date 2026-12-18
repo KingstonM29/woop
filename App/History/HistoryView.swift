@@ -19,9 +19,7 @@ struct HistoryView: View {
             ContentUnavailableView(
                 "No history yet",
                 systemImage: "chart.xyaxis.line",
-                description: Text(model.whoopLink == .notConnected
-                    ? "Connect WHOOP on the Today tab to see your last 30 days."
-                    : "Your last 30 days will show here once WHOOP has data.")
+                description: Text(emptyMessage)
             )
         } else {
             List {
@@ -55,7 +53,7 @@ struct HistoryView: View {
                         points: Trend.points(from: model.days) { $0.restingHeartRate.map(Double.init) }
                     )
                 } header: {
-                    Text("Last \(model.days.count) days")
+                    Text("\(model.days.count) days")
                 } footer: {
                     if model.showsSampleDays {
                         Text("Sample data, not from your WHOOP.")
@@ -74,6 +72,16 @@ struct HistoryView: View {
                 DayDetailView(day: day)
             }
             .refreshable { await model.refresh() }
+        }
+    }
+}
+
+extension HistoryView {
+    fileprivate var emptyMessage: String {
+        switch model.whoopLink {
+        case .keyMissing: "Set up WHOOP on the Today tab to see your history."
+        case .notConnected: "Connect WHOOP on the Today tab to see your history."
+        case .connected, .needsReconnect: "Your days will show here once WHOOP has data."
         }
     }
 }
@@ -138,7 +146,7 @@ private struct TrendChart: View {
                     }
                 }
                 .frame(height: 90)
-                .accessibilityLabel("\(title) over the last \(points.count) days")
+                .accessibilityLabel("\(title) over \(points.count) days")
             }
         }
         .padding(.vertical, 4)

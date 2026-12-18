@@ -1,11 +1,29 @@
 import Foundation
 import WoopCore
 
-/// Made-up days so every screen can be built and looked at before the WHOOP
-/// API client exists, and in the Simulator. None of these numbers come from a
-/// real person.
-struct SampleDaySource: DaySource {
+/// A pretend WHOOP account with made-up days, so every screen can be looked
+/// at without a WHOOP key, and in the Simulator. None of these numbers come
+/// from a real person.
+struct SampleWhoopSource: WhoopSource {
     let isSample = true
+    let isConfigured = true
+
+    /// Remembers "connected" between launches, the way a real sign-in would.
+    private static let connectedKey = "sample.whoop.connected"
+
+    func isSignedIn() async -> Bool {
+        UserDefaults.standard.bool(forKey: Self.connectedKey)
+    }
+
+    func makeSignInRequest() -> WhoopSignInRequest? { nil }
+
+    func completeSignIn(_ request: WhoopSignInRequest?, callback: URL?) async throws {
+        UserDefaults.standard.set(true, forKey: Self.connectedKey)
+    }
+
+    func signOut() async throws {
+        UserDefaults.standard.removeObject(forKey: Self.connectedKey)
+    }
 
     func loadDays() async throws -> [DaySummary] {
         SampleData.days(count: 30, endingAt: .now)
@@ -23,8 +41,7 @@ enum SampleData {
             let start = calendar.date(byAdding: .day, value: -daysAgo, to: wakeToday) ?? wakeToday
             let wobble = Double((daysAgo * 37) % 11) / 10.0  // 0.0 ... 1.0
 
-            // Show one unfinished day and one unscorable day so those states
-            // are visible in History.
+            // Show one unscorable day so that state is visible in History.
             if daysAgo == 9 {
                 return DaySummary(
                     id: 1000 - daysAgo, start: start, timezoneOffset: offset,

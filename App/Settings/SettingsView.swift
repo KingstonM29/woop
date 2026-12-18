@@ -10,17 +10,17 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("WHOOP account") {
+                Section {
                     LabeledContent("Status", value: whoopStatus)
                     switch model.whoopLink {
+                    case .keyMissing:
+                        Button("Try with sample data") {
+                            Task { await model.useSampleData() }
+                        }
                     case .notConnected:
-                        Button("Connect WHOOP") {
-                            Task { await model.connectWhoop() }
-                        }
+                        ConnectWhoopButton()
                     case .needsReconnect:
-                        Button("Reconnect WHOOP") {
-                            Task { await model.connectWhoop() }
-                        }
+                        ConnectWhoopButton("Reconnect WHOOP")
                         Button("Disconnect WHOOP", role: .destructive) {
                             Task { await model.disconnectWhoop() }
                         }
@@ -28,6 +28,14 @@ struct SettingsView: View {
                         Button("Disconnect WHOOP", role: .destructive) {
                             Task { await model.disconnectWhoop() }
                         }
+                    }
+                } header: {
+                    Text("WHOOP account")
+                } footer: {
+                    if let problem = model.signInProblem {
+                        Text(problem)
+                    } else if model.whoopLink == .keyMissing {
+                        Text("Add your WHOOP developer key to Config/Secrets.xcconfig and install the app again.")
                     }
                 }
 
@@ -73,7 +81,8 @@ struct SettingsView: View {
 
     private var whoopStatus: String {
         switch model.whoopLink {
-        case .notConnected: "Not connected"
+        case .keyMissing: "WHOOP key missing"
+        case .notConnected: model.showsSampleDays ? "Not connected (sample mode)" : "Not connected"
         case .connected: model.showsSampleDays ? "Connected (sample data)" : "Connected"
         case .needsReconnect: "Sign-in expired"
         }
