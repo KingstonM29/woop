@@ -10,4 +10,7 @@ public enum WhoopError: Error, Equatable, Sendable {
     case signInStateMismatch
     /// The callback belongs to this attempt but carries no authorization code.
     case signInCallbackMalformed
+
+    /// The Keychain refused to read, save or delete the tokens.
+    case keychain(OSStatus)
 }
