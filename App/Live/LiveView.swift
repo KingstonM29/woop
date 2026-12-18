@@ -5,6 +5,7 @@ import WoopCore
 /// Live heart rate from the strap over Bluetooth.
 struct LiveView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -15,45 +16,78 @@ struct LiveView: View {
 
     @ViewBuilder
     private var content: some View {
-        switch model.strapState {
-        case .idle:
-            ContentUnavailableView {
-                Label(model.strapSearchTimedOut ? "No strap found" : "Find my strap", systemImage: "heart")
-            } description: {
-                if model.strapSearchTimedOut {
-                    Text("In the WHOOP app, open your device settings and switch on Broadcast Heart Rate. Keep the strap on your wrist and close by, then try again.")
-                } else {
-                    Text("See your heart rate live from your WHOOP. Broadcast Heart Rate needs to be on in the WHOOP app.")
-                }
-            } actions: {
-                Button(model.strapSearchTimedOut ? "Try again" : "Find my strap") {
-                    model.findStrap()
-                }
-                .buttonStyle(.borderedProminent)
-            }
+        switch (model.strapState, model.strapPrompt) {
+        case (_, .choose(let straps)):
+            StrapChoiceList(straps: straps)
 
-        case .bluetoothOff:
+        case (.idle, nil):
+            findPrompt(
+                title: "Find my strap",
+                message: "See your heart rate live from your WHOOP. Broadcast Heart Rate needs to be on in the WHOOP app.",
+                button: "Find my strap"
+            )
+
+        case (.idle, .notFound):
+            findPrompt(
+                title: "No strap found",
+                message: "In the WHOOP app, open your device settings and switch on Broadcast Heart Rate. Keep the strap on your wrist and close by, then try again.",
+                button: "Try again"
+            )
+
+        case (.idle, .couldNotConnect):
+            findPrompt(
+                title: "Couldn't connect",
+                message: "Your strap was found, but the connection didn't go through. Keep it on your wrist and close to your phone, then try again.",
+                button: "Try again"
+            )
+
+        case (.idle, .noHeartRate):
+            findPrompt(
+                title: "No heart rate from your strap",
+                message: "Your strap connected, but it isn't sending heart rate. In the WHOOP app, open your device settings and switch on Broadcast Heart Rate, then try again.",
+                button: "Try again"
+            )
+
+        case (.bluetoothOff, _):
             ContentUnavailableView(
                 "Bluetooth is off",
                 systemImage: "antenna.radiowaves.left.and.right.slash",
                 description: Text("Turn on Bluetooth in Control Centre or in Settings.")
             )
 
-        case .permissionDenied:
-            ContentUnavailableView(
-                "Bluetooth isn't allowed",
-                systemImage: "hand.raised",
-                description: Text("Allow Bluetooth for Woop in Settings, under Privacy & Security, then Bluetooth.")
-            )
+        case (.permissionDenied, _):
+            ContentUnavailableView {
+                Label("Bluetooth isn't allowed", systemImage: "hand.raised")
+            } description: {
+                Text("Allow Bluetooth for Woop in Settings, under Privacy & Security, then Bluetooth.")
+            } actions: {
+                Button("Open Settings") {
+                    if let settings = URL(string: "app-settings:") { openURL(settings) }
+                }
+                .buttonStyle(.bordered)
+            }
 
-        case .searching, .connecting, .connected, .reconnecting:
+        case (.searching, _), (.connecting, _), (.connected, _), (.reconnecting, _):
             liveReadout
+        }
+    }
+
+    private func findPrompt(title: String, message: String, button: String) -> some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "heart")
+        } description: {
+            Text(message)
+        } actions: {
+            Button(button) {
+                model.findStrap()
+            }
+            .buttonStyle(.borderedProminent)
         }
     }
 
     private var liveReadout: some View {
         VStack(spacing: 24) {
-            StrapStatusLabel(state: model.strapState)
+            StrapStatusLabel(state: model.strapState, noHeartRate: model.strapPrompt == .noHeartRate)
 
             VStack(spacing: 0) {
                 Text(model.heartRate.current.map(String.init) ?? "–")
@@ -89,6 +123,8 @@ struct LiveView: View {
 /// One line saying what the Bluetooth connection is doing.
 private struct StrapStatusLabel: View {
     let state: StrapState
+    /// The strap is linked but has no heart rate to offer.
+    let noHeartRate: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -104,6 +140,7 @@ private struct StrapStatusLabel: View {
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
     }
 
@@ -112,8 +149,38 @@ private struct StrapStatusLabel: View {
         case .searching: "Searching for your strap"
         case .connecting: "Connecting"
         case .connected: "Connected"
+        case .reconnecting where noHeartRate:
+            "Your strap isn't sending heart rate. Switch on Broadcast Heart Rate in the WHOOP app."
         case .reconnecting: "Strap out of range. Waiting for it to come back"
         case .idle, .bluetoothOff, .permissionDenied: ""
+        }
+    }
+}
+
+/// Shown when more than one strap is nearby, so the owner picks theirs.
+private struct StrapChoiceList: View {
+    @Environment(AppModel.self) private var model
+    let straps: [Strap]
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(straps) { strap in
+                    Button(strap.name) {
+                        model.chooseStrap(strap)
+                    }
+                }
+            } header: {
+                Text("Which strap is yours?")
+            } footer: {
+                Text("More than one strap is nearby. Yours has the same name in the WHOOP app, under your device settings.")
+            }
+
+            Section {
+                Button("Cancel", role: .cancel) {
+                    model.forgetStrap()
+                }
+            }
         }
     }
 }

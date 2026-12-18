@@ -13,22 +13,6 @@ enum WhoopLink: Equatable {
     case needsReconnect
 }
 
-/// Something the strap connection reports while it is running.
-enum StrapEvent: Sendable {
-    case state(StrapState)
-    case sample(HeartRateSample)
-}
-
-/// Where the Live screen gets the strap from. The real one will be backed by
-/// the Bluetooth connection; until that is merged in the app uses
-/// `SampleStrapSource`.
-protocol StrapSource: Sendable {
-    var isSample: Bool { get }
-    /// Starts looking for the strap and reports what happens. Ending the
-    /// stream (by cancelling whoever is reading it) disconnects.
-    func events() -> AsyncStream<StrapEvent>
-}
-
 /// Opens WHOOP's sign-in page and returns the URL it comes back on. The
 /// screens supply this, because only a screen can present the sign-in sheet.
 typealias SignInPresenter = (_ page: URL, _ callbackScheme: String) async throws -> URL
@@ -53,49 +37,66 @@ final class AppModel {
 
     // MARK: Strap
 
-    private(set) var strapState: StrapState = .idle
+    /// The Bluetooth connection. One is made when the app launches and kept
+    /// for as long as the app runs, so the strap can come back by itself.
+    let strap: StrapConnection
+    /// True when `strap` is the made-up one, as in the Simulator.
+    let showsSampleStrap: Bool
     private(set) var heartRate = RecentHeartRate()
-    /// True after a search gave up without finding a strap, until the next
-    /// search starts.
-    private(set) var strapSearchTimedOut = false
-
-    /// How long to search before giving up and explaining what to check.
-    static let strapSearchLimit: Duration = .seconds(15)
 
     /// How long saved heart rate is kept.
     static let heartRateRetention: TimeInterval = 30 * 24 * 60 * 60
 
     private var whoop: any WhoopSource
-    private let strapSource: any StrapSource
     /// Nil means nothing is saved between launches.
     private var store: WoopStore?
-    private var strapTask: Task<Void, Never>?
-    private var searchTimeoutTask: Task<Void, Never>?
     private var minuteAccumulator = HeartRateMinuteAccumulator()
     private var hasStarted = false
     private let log = Logger(subsystem: "Woop", category: "AppModel")
 
-    init(whoop: any WhoopSource, strapSource: any StrapSource, store: WoopStore?) {
+    init(whoop: any WhoopSource, strap: StrapConnection, strapIsSample: Bool, store: WoopStore?) {
         self.whoop = whoop
-        self.strapSource = strapSource
+        self.strap = strap
+        self.showsSampleStrap = strapIsSample
         self.store = store
+
+        // Readings are taken for as long as the app runs, not only while the
+        // Live tab is showing, so leaving the tab changes nothing.
+        let samples = strap.heartRateSamples()
+        Task { [weak self] in
+            for await sample in samples {
+                await self?.received(sample)
+            }
+        }
     }
 
     /// The app as it really runs: the WHOOP API if a key was built in,
     /// otherwise a "key missing" state that offers sample data.
     static func live(bundle: Bundle = .main) -> AppModel {
-        // The strap is still the pretend one until the Bluetooth connection
-        // is merged in. Its readings are never saved next to real data.
-        let strap = SampleStrapSource()
+        // The Simulator has no Bluetooth, so it gets a made-up strap. Its
+        // readings are never saved next to real data.
+        #if targetEnvironment(simulator)
+        let strap = StrapConnection.simulated(simulatedStrapScenario)
+        let strapIsSample = true
+        #else
+        let strap = StrapConnection.live()
+        let strapIsSample = false
+        #endif
 
         guard let configuration = WhoopConfiguration(infoDictionary: bundle.infoDictionary ?? [:]) else {
             // No key. Carry on in sample mode if that was chosen before.
-            if UserDefaults.standard.bool(forKey: sampleModeKey) { return sample() }
-            return AppModel(whoop: UnconfiguredWhoopSource(), strapSource: strap, store: nil)
+            let sampleChosen = UserDefaults.standard.bool(forKey: sampleModeKey)
+            return AppModel(
+                whoop: sampleChosen ? SampleWhoopSource() : UnconfiguredWhoopSource(),
+                strap: strap,
+                strapIsSample: strapIsSample,
+                store: sampleChosen ? store(named: "Sample") : nil
+            )
         }
         return AppModel(
             whoop: LiveWhoopSource(configuration: configuration),
-            strapSource: strap,
+            strap: strap,
+            strapIsSample: strapIsSample,
             store: Self.store(named: "Data")
         )
     }
@@ -103,7 +104,19 @@ final class AppModel {
     /// A model running entirely on made-up data. It saves to its own folder,
     /// so sample numbers can never mix with real ones.
     static func sample() -> AppModel {
-        AppModel(whoop: SampleWhoopSource(), strapSource: SampleStrapSource(), store: store(named: "Sample"))
+        AppModel(
+            whoop: SampleWhoopSource(),
+            strap: .simulated(),
+            strapIsSample: true,
+            store: store(named: "Sample")
+        )
+    }
+
+    /// Which made-up strap the Simulator shows. To see another, launch with
+    /// `-simulatedStrap notFound`, or any other `SimulatedStrapScenario`.
+    private static var simulatedStrapScenario: SimulatedStrapScenario {
+        UserDefaults.standard.string(forKey: "simulatedStrap")
+            .flatMap(SimulatedStrapScenario.init(rawValue:)) ?? .steady
     }
 
     /// Remembers that sample data was chosen while no WHOOP key was built
@@ -118,7 +131,6 @@ final class AppModel {
     var today: DaySummary? { days.first }
 
     var showsSampleDays: Bool { whoop.isSample }
-    var showsSampleStrap: Bool { strapSource.isSample }
 
     // MARK: Starting up
 
@@ -238,48 +250,25 @@ final class AppModel {
 
     // MARK: Strap actions
 
+    /// What the Live screen shows about the connection.
+    var strapState: StrapState { strap.state }
+    /// What the owner can do about it, if anything.
+    var strapPrompt: StrapPrompt? { strap.prompt }
+
+    /// "Find my strap" and "Try again".
     func findStrap() {
-        guard strapTask == nil else { return }
-        strapSearchTimedOut = false
-        strapState = .searching
-
-        let events = strapSource.events()
-        strapTask = Task { [weak self] in
-            for await event in events {
-                guard let self else { return }
-                switch event {
-                case .state(let state):
-                    self.strapState = state
-                    if state != .searching { self.searchTimeoutTask?.cancel() }
-                case .sample(let sample):
-                    self.heartRate.append(sample)
-                    if let minute = self.minuteAccumulator.add(sample) {
-                        await self.saveHeartRate(minute)
-                    }
-                }
-            }
-        }
-
-        searchTimeoutTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.strapSearchLimit)
-            guard !Task.isCancelled, let self, self.strapState == .searching else { return }
-            self.stopStrap()
-            self.strapSearchTimedOut = true
-        }
+        strap.findStrap()
     }
 
-    /// Disconnects and forgets the strap until the owner searches again.
+    /// Picks one of the straps offered when several are nearby.
+    func chooseStrap(_ choice: Strap) {
+        strap.choose(choice)
+    }
+
+    /// "Disconnect" and "Forget strap". The app stays away from the strap
+    /// until the owner searches again.
     func forgetStrap() {
-        stopStrap()
-        strapSearchTimedOut = false
-    }
-
-    private func stopStrap() {
-        strapTask?.cancel()
-        strapTask = nil
-        searchTimeoutTask?.cancel()
-        searchTimeoutTask = nil
-        strapState = .idle
+        strap.forgetStrap()
         heartRate.removeAll()
 
         // Keep the part-finished minute rather than losing up to a minute.
@@ -288,9 +277,16 @@ final class AppModel {
         }
     }
 
+    private func received(_ sample: HeartRateSample) async {
+        heartRate.append(sample)
+        if let minute = minuteAccumulator.add(sample) {
+            await saveHeartRate(minute)
+        }
+    }
+
     private func saveHeartRate(_ minute: HeartRateMinute) async {
-        // Pretend heart rate is never written next to real WHOOP data.
-        guard !strapSource.isSample || whoop.isSample else { return }
+        // Made-up heart rate is never written next to real WHOOP data.
+        guard !showsSampleStrap || whoop.isSample else { return }
         await save("saving heart rate") { try await $0.save(minute: minute) }
     }
 

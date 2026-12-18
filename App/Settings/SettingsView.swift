@@ -41,7 +41,10 @@ struct SettingsView: View {
 
                 Section("Strap") {
                     LabeledContent("Status", value: strapStatus)
-                    if model.strapState != .idle {
+                    if let remembered = model.strap.rememberedStrap {
+                        LabeledContent("Remembered", value: remembered.name)
+                    }
+                    if model.strapState != .idle || model.strap.rememberedStrap != nil {
                         Button("Forget strap", role: .destructive) {
                             model.forgetStrap()
                         }

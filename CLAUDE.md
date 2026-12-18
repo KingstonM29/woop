@@ -50,9 +50,9 @@ against the shared types in `Models/`.
 | Lane | Owns | Produces |
 |------|------|----------|
 | API | `WhoopAPI/` and its tests | sign-in, token refresh, fetching, `[DaySummary]` (merged, used by the app through `App/Model/WhoopSource.swift`) |
-| Strap | `Strap/` and its tests | `StrapState`, a stream of `HeartRateSample` |
+| Strap | `Strap/` and its tests | `StrapConnection`: `StrapState`, `StrapPrompt`, a stream of `HeartRateSample` (merged, held by `App/Model/AppModel.swift`; the Simulator gets `StrapConnection.simulated()`, launch with `-simulatedStrap <scenario>` to see the others) |
 | Store | `Store/` and its tests | saving and loading `DaySummary` and heart rate minutes (built, lives on `main`) |
-| Screens | `App/`, `Display/` and its tests | Today, Live, History, Settings, using sample data until the others land |
+| Screens | `App/`, `Display/` and its tests | Today, Live, History, Settings |
 
 Shared files (`Models/`, `Package.swift`, `project.yml`, `Config/`, this file,
 `README.md`) are touched by one session at a time. Say so before changing one,
