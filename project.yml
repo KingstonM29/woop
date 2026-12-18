@@ -1,0 +1,57 @@
+# XcodeGen project definition. Run `xcodegen` in this folder to create
+# Woop.xcodeproj. The .xcodeproj is gitignored on purpose: it is regenerated
+# from this file, so parallel branches never conflict over it.
+name: Woop
+
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  WoopCore:
+    path: WoopCore
+
+targets:
+  Woop:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    dependencies:
+      - package: WoopCore
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Woop
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSBluetoothAlwaysUsageDescription: Woop connects to your WHOOP strap to read your live heart rate.
+        UIBackgroundModes:
+          - bluetooth-central
+        # Filled in from Config/Secrets.xcconfig at build time.
+        WhoopClientID: $(WHOOP_CLIENT_ID)
+        WhoopClientSecret: $(WHOOP_CLIENT_SECRET)
+        WhoopRedirectScheme: $(WHOOP_REDIRECT_SCHEME)
+
+schemes:
+  Woop:
+    build:
+      targets:
+        Woop: all
+    run:
+      config: Debug
+    test:
+      config: Debug

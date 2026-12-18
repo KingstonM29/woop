@@ -1,0 +1,15 @@
+// Shared build settings. Safe to commit: no secrets and no personal identifiers.
+// Per-person values come from Local.xcconfig and Secrets.xcconfig, which are
+// gitignored. Copy the two *.example.xcconfig files and fill them in.
+
+// Defaults, overridden by the optional includes below.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.woop
+DEVELOPMENT_TEAM =
+WHOOP_CLIENT_ID =
+WHOOP_CLIENT_SECRET =
+// Scheme only. Never put a full URL in an xcconfig: everything after "//" is
+// treated as a comment. The app appends "://oauth/callback" in code.
+WHOOP_REDIRECT_SCHEME = woop
+
+#include? "Local.xcconfig"
+#include? "Secrets.xcconfig"

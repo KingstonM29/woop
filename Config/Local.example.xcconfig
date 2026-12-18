@@ -1,0 +1,9 @@
+// Copy this file to Local.xcconfig (same folder) and fill it in.
+// Local.xcconfig is gitignored, so these values never reach GitHub.
+
+// Must be unique to you. A free Apple ID cannot reuse someone else's.
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.woop
+
+// Your Apple team ID. In Xcode: Settings > Accounts > your Apple ID > team.
+// Leave empty and pick the team in Xcode's Signing tab if you prefer.
+DEVELOPMENT_TEAM =
