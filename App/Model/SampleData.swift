@@ -38,14 +38,17 @@ enum SampleData {
         let wakeToday = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: end) ?? end
 
         return (0..<count).map { daysAgo in
-            let start = calendar.date(byAdding: .day, value: -daysAgo, to: wakeToday) ?? wakeToday
+            let wake = calendar.date(byAdding: .day, value: -daysAgo, to: wakeToday) ?? wakeToday
+            // A WHOOP day starts on falling asleep, the evening before.
+            let start = wake.addingTimeInterval(-8 * 60 * 60)
             let wobble = Double((daysAgo * 37) % 11) / 10.0  // 0.0 ... 1.0
 
             // Show one unscorable day so that state is visible in History.
             if daysAgo == 9 {
                 return DaySummary(
                     id: 1000 - daysAgo, start: start, timezoneOffset: offset,
-                    recoveryState: .unscorable, sleepState: .unscorable, steps: nil
+                    recoveryState: .unscorable, sleepState: .unscorable, steps: nil,
+                    wakeTime: wake
                 )
             }
 
@@ -64,7 +67,8 @@ enum SampleData {
                     light: (200 + wobble * 60) * 60,
                     awake: (12 + wobble * 20) * 60
                 ),
-                steps: 5200 + Int(wobble * 6400)
+                steps: 5200 + Int(wobble * 6400),
+                wakeTime: wake
             )
         }
     }

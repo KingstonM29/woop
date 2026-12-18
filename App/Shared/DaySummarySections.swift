@@ -4,6 +4,9 @@ import WoopCore
 /// The rows for one WHOOP day. Used inside a `List` by Today and by the
 /// History day detail, so both always show a day the same way.
 struct DaySummarySections: View {
+    /// Explains why steps do not match a midnight-to-midnight count.
+    static let stepsNote = "Counted from when you fell asleep, the way WHOOP counts a day."
+
     let day: DaySummary
 
     var body: some View {
@@ -39,7 +42,7 @@ struct DaySummarySections: View {
         Section {
             MetricRow("Steps", day.steps.map { DisplayFormat.steps($0) })
         } footer: {
-            Text("Counted since you woke, the way WHOOP counts a day.")
+            Text(Self.stepsNote)
         }
 
         Section("Heart") {

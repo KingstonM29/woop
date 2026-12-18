@@ -20,6 +20,8 @@ its own design first.
   - `Sources/WoopCore/Display/` turning numbers into on-screen text.
   - `Tests/WoopCoreTests/` tests, in folders mirroring the sources.
 - `App/` SwiftUI screens, one folder per tab.
+- `Tools/` scripts run by hand. `swift Tools/AppIcon.swift` redraws the app
+  icon into `App/Assets.xcassets`.
 - `Config/` build settings. `Local.xcconfig` and `Secrets.xcconfig` are
   gitignored and filled in by the owner.
 - `project.yml` XcodeGen definition. `Woop.xcodeproj` and `App/Info.plist` are

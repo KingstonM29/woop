@@ -1,8 +1,8 @@
 import SwiftUI
 import WoopCore
 
-/// The most recent WHOOP day: recovery, sleep stages, steps, resting heart
-/// rate and HRV.
+/// The most recent WHOOP day under the app's name: recovery, resting heart
+/// rate and HRV, sleep stages and steps.
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -12,7 +12,15 @@ struct TodayView: View {
         NavigationStack {
             content
                 .navigationTitle("Today")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
                 .toolbar {
+                    // Takes the title's place. The tab bar already says
+                    // "Today", and VoiceOver still reads the title above.
+                    ToolbarItem(placement: .principal) {
+                        WoopWordmark()
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             showingSettings = true
@@ -110,12 +118,13 @@ struct TodayView: View {
                 }
             }
 
-            DaySummarySections(day: day)
+            TodayDashboard(day: day, days: model.days)
 
             Section {
                 EmptyView()
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
+                    Text("The small charts show the last 7 days.")
                     if let problem = model.refreshProblem {
                         Text(problem)
                     }
