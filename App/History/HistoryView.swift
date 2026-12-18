@@ -103,7 +103,7 @@ private struct TrendChart: View {
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 if let average {
-                    Text("avg \(average) \(unit)")
+                    Text(unit == "%" ? "avg \(average)%" : "avg \(average) \(unit)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -139,6 +139,19 @@ private struct TrendChart: View {
                 }
                 .foregroundStyle(tint)
                 .chartYScale(domain: .automatic(includesZero: style == .bars))
+                .chartYAxis {
+                    AxisMarks { value in
+                        AxisGridLine()
+                        AxisValueLabel {
+                            if let number = value.as(Double.self) {
+                                // A fixed width keeps every chart's plot the
+                                // same size, so days line up down the screen.
+                                Text(number.formatted(.number.notation(.compactName)))
+                                    .frame(width: 32, alignment: .leading)
+                            }
+                        }
+                    }
+                }
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .day, count: 7)) { _ in
                         AxisGridLine()
@@ -169,16 +182,15 @@ private struct DayRow: View {
         HStack {
             Text(day.localStartDay().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
             Spacer()
-            Text(summary)
+            Text(day.recoveryPercent.map(DisplayFormat.percent) ?? "–")
+                .frame(minWidth: 52, alignment: .trailing)
                 .foregroundStyle(.secondary)
-                .monospacedDigit()
+            Text(day.sleep.map { DisplayFormat.duration($0.asleep) } ?? "–")
+                .frame(minWidth: 84, alignment: .trailing)
+                .foregroundStyle(.secondary)
         }
-    }
-
-    private var summary: String {
-        let recovery = day.recoveryPercent.map(DisplayFormat.percent) ?? "–"
-        let sleep = day.sleep.map { DisplayFormat.duration($0.asleep) } ?? "–"
-        return "\(recovery)  ·  \(sleep)"
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -199,7 +211,7 @@ struct DayDetailView: View {
 
 #Preview {
     let model = AppModel.sample()
-    return HistoryView()
+    HistoryView()
         .environment(model)
-        .task { await model.connectWhoop() }
+        .task { await model.start() }
 }

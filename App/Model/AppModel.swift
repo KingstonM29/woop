@@ -89,6 +89,8 @@ final class AppModel {
         let strap = SampleStrapSource()
 
         guard let configuration = WhoopConfiguration(infoDictionary: bundle.infoDictionary ?? [:]) else {
+            // No key. Carry on in sample mode if that was chosen before.
+            if UserDefaults.standard.bool(forKey: sampleModeKey) { return sample() }
             return AppModel(whoop: UnconfiguredWhoopSource(), strapSource: strap, store: nil)
         }
         return AppModel(
@@ -103,6 +105,10 @@ final class AppModel {
     static func sample() -> AppModel {
         AppModel(whoop: SampleWhoopSource(), strapSource: SampleStrapSource(), store: store(named: "Sample"))
     }
+
+    /// Remembers that sample data was chosen while no WHOOP key was built
+    /// in. Ignored as soon as a key is.
+    private static let sampleModeKey = "sample.mode.chosen"
 
     private static func store(named name: String) -> WoopStore? {
         (try? WoopStore.defaultDirectory(named: name)).map { WoopStore(directory: $0) }
@@ -128,6 +134,7 @@ final class AppModel {
     /// looked at before a key exists.
     func useSampleData() async {
         guard whoopLink == .keyMissing else { return }
+        UserDefaults.standard.set(true, forKey: Self.sampleModeKey)
         whoop = SampleWhoopSource()
         store = Self.store(named: "Sample")
         await restore()
