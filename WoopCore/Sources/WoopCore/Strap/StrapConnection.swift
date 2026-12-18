@@ -44,6 +44,18 @@ public final class StrapConnection {
 
     private static let storageKey = "rememberedStrap"
 
+    /// The connection to a real strap. Create one, when the app launches, and
+    /// keep it. iOS relaunches the app in the background when the strap has
+    /// news, and only hands the link back if this exists by then.
+    public static func live() -> StrapConnection {
+        StrapConnection(
+            central: CoreBluetoothCentral(),
+            defaults: .standard,
+            after: realAfter,
+            now: { Date() }
+        )
+    }
+
     init(
         central: any BluetoothCentral,
         defaults: UserDefaults,

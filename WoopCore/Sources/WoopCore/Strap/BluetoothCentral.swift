@@ -47,3 +47,11 @@ enum BluetoothEvent {
 /// Runs an action later unless cancelled first. Tests pass a manual clock.
 typealias After = @MainActor (Duration, @escaping @MainActor () -> Void) -> Cancel
 typealias Cancel = @MainActor () -> Void
+
+let realAfter: After = { delay, action in
+    let task = Task {
+        try? await Task.sleep(for: delay)
+        if !Task.isCancelled { action() }
+    }
+    return { task.cancel() }
+}
