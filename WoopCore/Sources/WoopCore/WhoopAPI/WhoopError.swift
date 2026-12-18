@@ -11,6 +11,17 @@ public enum WhoopError: Error, Equatable, Sendable {
     /// The callback belongs to this attempt but carries no authorization code.
     case signInCallbackMalformed
 
+    /// Nobody has signed in, or they signed out.
+    case notSignedIn
+    /// WHOOP no longer accepts the saved sign-in. Only signing in again helps.
+    case reconnectRequired
+    /// WHOOP asked for a pause. Nothing is sent before `retryAt`.
+    case rateLimited(retryAt: Date)
+    /// Any other answer that was not a success.
+    case serverStatus(Int)
+    /// WHOOP answered, but not with what its documentation describes.
+    case unreadableResponse
+
     /// The Keychain refused to read, save or delete the tokens.
     case keychain(OSStatus)
 }
