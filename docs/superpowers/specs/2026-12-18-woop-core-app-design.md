@@ -159,11 +159,11 @@ Three tabs, plus a Settings screen reached from Today.
 
 ### Today
 
-- Shows the most recent cycle that has a scored recovery.
+- Shows the most recent cycle, even if WHOOP has not finished scoring it.
 - Recovery as a percentage. Sleep total and the four stages. Steps. Resting
   heart rate. HRV in milliseconds.
-- "Deep" is WHOOP's slow wave sleep. Sleep total is in-bed time minus awake
-  time. Naps are not counted in the main sleep figures.
+- "Deep" is WHOOP's slow wave sleep. The sleep total is REM plus deep plus
+  light. Naps are not counted in the main sleep figures.
 - If WHOOP has not finished scoring (`score_state` is `PENDING_SCORE`), the
   affected rows say "WHOOP is still processing". If `UNSCORABLE`, they show a
   dash.

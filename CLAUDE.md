@@ -16,6 +16,7 @@ its own design first.
   - `Sources/WoopCore/WhoopAPI/` WHOOP sign-in and API client.
   - `Sources/WoopCore/Strap/` Bluetooth connection to the strap.
   - `Sources/WoopCore/Store/` local persistence (not created yet).
+  - `Sources/WoopCore/Display/` turning numbers into on-screen text.
   - `Tests/WoopCoreTests/` tests, in folders mirroring the sources.
 - `App/` SwiftUI screens, one folder per tab.
 - `Config/` build settings. `Local.xcconfig` and `Secrets.xcconfig` are
@@ -28,9 +29,12 @@ its own design first.
 - Test the core: `cd WoopCore && swift test` (uses Swift Testing, not XCTest;
   works with only the Command Line Tools installed).
 - Regenerate the Xcode project after adding or moving app files: `xcodegen`
-- Type-check the screens without Xcode (macOS SDK stands in for iOS):
-  `swiftc -typecheck -parse-as-library -target arm64-apple-macosx14.0 -swift-version 6 -I WoopCore/.build/debug/Modules $(find App -name '*.swift')`
-  Run `swift build` in `WoopCore` first once screens import WoopCore.
+- Type-check the screens without Xcode (macOS SDK stands in for iOS). Run
+  `swift build` in `WoopCore` first, then from the repository root:
+  `swiftc -typecheck -parse-as-library -target arm64-apple-macosx14.0 -swift-version 6 -I WoopCore/.build/out/Products/Debug $(find App -name '*.swift')`
+  Without Xcode this always reports "plugin for module 'SwiftUIMacros' not
+  found" and "'PreviewsMacros' not found" for `@State` and `#Preview`. Those
+  plugins ship only with Xcode. Any other error is real.
 
 Building or running the iOS app needs full Xcode. Check with
 `xcodebuild -version` before assuming it is there. Bluetooth does not exist in
@@ -47,7 +51,7 @@ against the shared types in `Models/`.
 | API | `WhoopAPI/` and its tests | sign-in, token refresh, fetching, `[DaySummary]` |
 | Strap | `Strap/` and its tests | `StrapState`, a stream of `HeartRateSample` |
 | Store | `Store/` and its tests | saving and loading `DaySummary` and heart rate minutes |
-| Screens | `App/` | Today, Live, History, Settings, using canned data until the others land |
+| Screens | `App/`, `Display/` and its tests | Today, Live, History, Settings, using sample data until the others land |
 
 Shared files (`Models/`, `Package.swift`, `project.yml`, `Config/`, this file,
 `README.md`) are touched by one session at a time. Say so before changing one,
