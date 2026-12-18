@@ -10,7 +10,7 @@ public enum ScoreState: String, Codable, Sendable {
 
 /// Time spent in each sleep stage, in seconds. "Deep" is what WHOOP calls
 /// slow wave sleep.
-public struct SleepStages: Equatable, Codable, Sendable {
+public struct SleepStages: Hashable, Codable, Sendable {
     public var rem: TimeInterval
     public var deep: TimeInterval
     public var light: TimeInterval
@@ -33,7 +33,7 @@ public struct SleepStages: Equatable, Codable, Sendable {
 ///
 /// A nil value means WHOOP has no number for it (not yet, or not at all);
 /// the matching state says which.
-public struct DaySummary: Equatable, Identifiable, Codable, Sendable {
+public struct DaySummary: Hashable, Identifiable, Codable, Sendable {
     /// The WHOOP cycle id.
     public var id: Int
     /// When the cycle started.
