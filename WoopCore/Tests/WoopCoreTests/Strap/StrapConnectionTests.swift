@@ -162,6 +162,18 @@ struct StrapConnectionTests {
         #expect(!central.isScanning)
     }
 
+    @Test func findsAStrapTheWhoopAppIsUsing() {
+        let connection = launch()
+        central.strapsInUse = [whoop]
+        connection.findStrap()
+        central.send(.radio(.on))
+        #expect(connection.state == .searching)
+
+        clock.advance(by: .seconds(2))
+        #expect(connection.state == .connecting)
+        #expect(central.connectRequests == [whoop.id])
+    }
+
     @Test(arguments: ["WHOOP TEST", "whoop test"])
     func prefersAWhoop(name: String) {
         let connection = launch()

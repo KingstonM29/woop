@@ -16,6 +16,9 @@ final class FakeCentral: BluetoothCentral {
     private(set) var links: Set<UUID>
     /// Straps iOS no longer knows.
     var unknownStraps: Set<UUID> = []
+    /// Straps another app is connected to. iOS reports these before
+    /// `startScan()` returns.
+    var strapsInUse: [Strap] = []
 
     private var radio = BluetoothRadio.unknown
 
@@ -47,6 +50,7 @@ final class FakeCentral: BluetoothCentral {
     func startScan() {
         expectRadioOn()
         isScanning = true
+        for strap in strapsInUse { send(.found(strap)) }
     }
 
     func stopScan() {

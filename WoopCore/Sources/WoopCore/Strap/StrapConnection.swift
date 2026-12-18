@@ -56,6 +56,21 @@ public final class StrapConnection {
         )
     }
 
+    /// A made-up strap for the Simulator, which has no Bluetooth. It runs the
+    /// same logic as a real one and starts with no strap remembered, so begin
+    /// with `findStrap()`. It never touches the strap `live()` remembers.
+    public static func simulated(_ scenario: SimulatedStrapScenario = .steady) -> StrapConnection {
+        let suiteName = "simulatedStrap"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        return StrapConnection(
+            central: SimulatedStrap(scenario, after: realAfter),
+            defaults: defaults,
+            after: realAfter,
+            now: { Date() }
+        )
+    }
+
     init(
         central: any BluetoothCentral,
         defaults: UserDefaults,
