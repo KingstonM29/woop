@@ -32,18 +32,4 @@ import Testing
     func symbolIsTheNearestQuarter(percent: UInt8, symbol: String) {
         #expect(battery(percent).symbolName == symbol)
     }
-
-    @Test func longTextSaysWhenCharging() {
-        var charging = battery(72)
-        charging.isCharging = true
-        #expect(battery(72).longText == "72%")
-        #expect(charging.longText == "72%, charging")
-    }
-
-    @Test func aChargingStrapIsNotShownAsLow() {
-        var charging = battery(10)
-        charging.isCharging = true
-        #expect(battery(10).needsCharging)
-        #expect(!charging.needsCharging)
-    }
 }

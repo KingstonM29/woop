@@ -38,7 +38,6 @@ public final class StrapConnection {
     private var radio = BluetoothRadio.unknown
 
     @ObservationIgnored private var cancelDelay: Cancel?
-    @ObservationIgnored private var cancelChargingLimit: Cancel?
     @ObservationIgnored private var subscribers: [UUID: AsyncStream<HeartRateSample>.Continuation] = [:]
 
     private let central: any BluetoothCentral
@@ -47,11 +46,6 @@ public final class StrapConnection {
     private let now: () -> Date
 
     private static let storageKey = "rememberedStrap"
-
-    /// How long a rise in the level counts as charging. A charging strap
-    /// gains a percent every minute or two, so ten quiet minutes mean it has
-    /// come off the charger or is full.
-    private static let chargingLimit = Duration.seconds(10 * 60)
 
     /// The connection to a real strap. Create one, when the app launches, and
     /// keep it. iOS relaunches the app in the background when the strap has
@@ -174,7 +168,7 @@ public final class StrapConnection {
     private func move(to newPhase: Phase) {
         cancelDelay?()
         cancelDelay = nil
-        if newPhase.strap?.id != phase.strap?.id { forgetBattery() }
+        if newPhase.strap?.id != phase.strap?.id { lastBattery = nil }
         phase = newPhase
         reconcile()
     }
@@ -257,14 +251,14 @@ public final class StrapConnection {
             received(data)
         case .batteryData(let id, let data):
             guard phase.strap?.id == id, let battery = StrapBattery(data: data) else { return }
-            batteryReported(battery)
+            lastBattery = battery
         }
     }
 
     private func radioChanged(to newRadio: BluetoothRadio) {
         radio = newRadio
         guard newRadio != .on else { return reconcile() }
-        forgetBattery()
+        lastBattery = nil
         // iOS drops every link with the radio, without necessarily saying so.
         switch phase {
         case .idle, .connecting: move(to: phase)
@@ -286,7 +280,7 @@ public final class StrapConnection {
     }
 
     private func disconnected(from strap: Strap) {
-        forgetBattery()
+        lastBattery = nil
         switch phase {
         case .idle, .searching, .choosing:
             break
@@ -308,33 +302,6 @@ public final class StrapConnection {
         guard let reading = HeartRateMeasurement(data: data), reading.beatsPerMinute > 0 else { return }
         let sample = HeartRateSample(time: now(), beatsPerMinute: reading.beatsPerMinute)
         for subscriber in subscribers.values { subscriber.yield(sample) }
-    }
-
-    /// Takes a new level and works out whether the strap is charging: yes
-    /// once the level rises, no once it falls or stops rising for a while.
-    private func batteryReported(_ reported: StrapBattery) {
-        var battery = reported
-        if let previous = lastBattery {
-            if battery.percent > previous.percent {
-                battery.isCharging = true
-                cancelChargingLimit?()
-                cancelChargingLimit = after(Self.chargingLimit) { [weak self] in
-                    self?.lastBattery?.isCharging = false
-                }
-            } else if battery.percent < previous.percent {
-                cancelChargingLimit?()
-                cancelChargingLimit = nil
-            } else {
-                battery.isCharging = previous.isCharging
-            }
-        }
-        lastBattery = battery
-    }
-
-    private func forgetBattery() {
-        cancelChargingLimit?()
-        cancelChargingLimit = nil
-        lastBattery = nil
     }
 
     private func remember(_ strap: Strap) {

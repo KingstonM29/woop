@@ -44,6 +44,29 @@ final class AppModel {
     let showsSampleStrap: Bool
     private(set) var heartRate = RecentHeartRate()
 
+    // MARK: Heart rate zones
+
+    /// The owner's maximum heart rate, from Settings. Zones stay hidden
+    /// until it is there.
+    var maxHeartRate: Int? = UserDefaults.standard.object(forKey: maxHeartRateKey) as? Int {
+        didSet { UserDefaults.standard.set(maxHeartRate, forKey: Self.maxHeartRateKey) }
+    }
+
+    /// The owner's own resting heart rate, used while WHOOP has none.
+    var restingHeartRateSetting: Int? = UserDefaults.standard.object(forKey: restingHeartRateKey) as? Int {
+        didSet { UserDefaults.standard.set(restingHeartRateSetting, forKey: Self.restingHeartRateKey) }
+    }
+
+    private static let maxHeartRateKey = "zones.maxHeartRate"
+    private static let restingHeartRateKey = "zones.restingHeartRate"
+    /// Used when neither WHOOP nor the owner has given one.
+    static let usualRestingHeartRate = 60
+
+    /// Finished minutes of heart rate from today, oldest first. Kept here as
+    /// well as in the store, so made-up readings can be shown without being
+    /// saved.
+    private var recentMinutes: [HeartRateMinute] = []
+
     /// How long saved heart rate is kept.
     static let heartRateRetention: TimeInterval = 30 * 24 * 60 * 60
 
@@ -130,6 +153,28 @@ final class AppModel {
     /// The most recent WHOOP cycle.
     var today: DaySummary? { days.first }
 
+    /// The newest resting heart rate WHOOP has measured.
+    var whoopRestingHeartRate: Int? {
+        days.lazy.compactMap(\.restingHeartRate).first
+    }
+
+    /// Nil until a maximum heart rate that makes sense is set.
+    var heartRateZones: HeartRateZones? {
+        guard let maxHeartRate else { return nil }
+        let resting = whoopRestingHeartRate ?? restingHeartRateSetting ?? Self.usualRestingHeartRate
+        return HeartRateZones(resting: resting, maximum: maxHeartRate)
+    }
+
+    /// Today's heart rate so far, counting only time the strap was connected.
+    var heartRateToday: HeartRateSummary? {
+        let dayStart = Calendar.current.startOfDay(for: .now)
+        var minutes = recentMinutes.filter { $0.start >= dayStart }
+        if let current = minuteAccumulator.current, current.start >= dayStart {
+            minutes.append(current)
+        }
+        return HeartRateSummary(minutes: minutes, zones: heartRateZones)
+    }
+
     var showsSampleDays: Bool { whoop.isSample }
 
     // MARK: Starting up
@@ -139,6 +184,7 @@ final class AppModel {
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
+        await loadTodaysHeartRate()
         await restore()
     }
 
@@ -149,6 +195,8 @@ final class AppModel {
         UserDefaults.standard.set(true, forKey: Self.sampleModeKey)
         whoop = SampleWhoopSource()
         store = Self.store(named: "Sample")
+        recentMinutes = []
+        await loadTodaysHeartRate()
         await restore()
     }
 
@@ -275,6 +323,7 @@ final class AppModel {
 
         // Keep the part-finished minute rather than losing up to a minute.
         if let minute = minuteAccumulator.finish() {
+            keep(minute)
             Task { await saveHeartRate(minute) }
         }
     }
@@ -282,14 +331,36 @@ final class AppModel {
     private func received(_ sample: HeartRateSample) async {
         heartRate.append(sample)
         if let minute = minuteAccumulator.add(sample) {
+            keep(minute)
             await saveHeartRate(minute)
         }
     }
 
+    /// Made-up heart rate is never written next to real WHOOP data, or read
+    /// back from beside it.
+    private var usesStoredHeartRate: Bool { !showsSampleStrap || whoop.isSample }
+
     private func saveHeartRate(_ minute: HeartRateMinute) async {
-        // Made-up heart rate is never written next to real WHOOP data.
-        guard !showsSampleStrap || whoop.isSample else { return }
+        guard usesStoredHeartRate else { return }
         await save("saving heart rate") { try await $0.save(minute: minute) }
+    }
+
+    /// Adds a finished minute to today's, replacing one with the same start
+    /// the way the store does, and lets go of yesterday's.
+    private func keep(_ minute: HeartRateMinute) {
+        let dayStart = Calendar.current.startOfDay(for: .now)
+        recentMinutes.removeAll { $0.start == minute.start || $0.start < dayStart }
+        recentMinutes.append(minute)
+    }
+
+    /// Brings back what was recorded earlier today, before this launch.
+    private func loadTodaysHeartRate() async {
+        guard let store, usesStoredHeartRate else { return }
+        let now = Date.now
+        let saved = await store.heartRateMinutes(in: Calendar.current.startOfDay(for: now)...now)
+        let arrivedSince = Set(recentMinutes.map(\.start))
+        recentMinutes = (saved.filter { !arrivedSince.contains($0.start) } + recentMinutes)
+            .sorted { $0.start < $1.start }
     }
 
     // MARK: Data
@@ -301,6 +372,7 @@ final class AppModel {
         refreshProblem = nil
         heartRate.removeAll()
         _ = minuteAccumulator.finish()
+        recentMinutes = []
         await save("deleting saved data") { try await $0.deleteAll() }
     }
 

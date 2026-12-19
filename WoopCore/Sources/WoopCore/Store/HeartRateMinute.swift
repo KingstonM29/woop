@@ -72,6 +72,9 @@ public struct HeartRateMinuteAccumulator: Sendable {
         return current.minute
     }
 
+    /// The minute being collected so far, left in place.
+    public var current: HeartRateMinute? { running?.minute }
+
     /// Hands back the minute being collected, even if it is not over, and
     /// starts afresh. Call this when the strap disconnects.
     public mutating func finish() -> HeartRateMinute? {

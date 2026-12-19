@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingDelete = false
+    @State private var maxHeartRateText = ""
+    @State private var restingHeartRateText = ""
 
     var body: some View {
         NavigationStack {
@@ -42,7 +44,7 @@ struct SettingsView: View {
                 Section("Strap") {
                     LabeledContent("Status", value: strapStatus)
                     if let battery = model.strapBattery {
-                        LabeledContent("Battery", value: battery.longText)
+                        LabeledContent("Battery", value: battery.text)
                     }
                     if let remembered = model.strap.rememberedStrap {
                         LabeledContent("Remembered", value: remembered.name)
@@ -52,6 +54,39 @@ struct SettingsView: View {
                             model.forgetStrap()
                         }
                     }
+                }
+
+                Section {
+                    LabeledContent("Max heart rate") {
+                        numberField("Not set", text: $maxHeartRateText)
+                    }
+                    if let fromWhoop = model.whoopRestingHeartRate {
+                        LabeledContent("Resting heart rate", value: "\(fromWhoop), from WHOOP")
+                    } else {
+                        LabeledContent("Resting heart rate") {
+                            numberField(String(AppModel.usualRestingHeartRate), text: $restingHeartRateText)
+                        }
+                    }
+                } header: {
+                    Text("Heart rate zones")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if model.maxHeartRate != nil, model.heartRateZones == nil {
+                            Text("Those two numbers don't work together. Max is usually between 150 and 210, and well above resting.")
+                                .foregroundStyle(.red)
+                        }
+                        Text("Live shows your zone once max heart rate is set. If you don't know yours, 220 minus your age is the usual estimate. The five zones split the range between resting and max.")
+                    }
+                }
+                .onAppear {
+                    maxHeartRateText = model.maxHeartRate.map(String.init) ?? ""
+                    restingHeartRateText = model.restingHeartRateSetting.map(String.init) ?? ""
+                }
+                .onChange(of: maxHeartRateText) { _, text in
+                    model.maxHeartRate = Int(text.filter(\.isNumber))
+                }
+                .onChange(of: restingHeartRateText) { _, text in
+                    model.restingHeartRateSetting = Int(text.filter(\.isNumber))
                 }
 
                 Section {
@@ -83,6 +118,18 @@ struct SettingsView: View {
                 Text("This can't be undone. Your data stays in the WHOOP app.")
             }
         }
+    }
+
+    /// A right-aligned box for a heart rate. Text-backed so each digit is
+    /// kept as it is typed: the number pad has no Return key to commit with.
+    private func numberField(_ prompt: String, text: Binding<String>) -> some View {
+        TextField(prompt, text: text)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            #if os(iOS)
+            .keyboardType(.numberPad)
+            #endif
+            .accessibilityHint("Beats per minute")
     }
 
     private var whoopStatus: String {

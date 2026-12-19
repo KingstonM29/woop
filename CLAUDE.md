@@ -52,7 +52,7 @@ against the shared types in `Models/`.
 | Lane | Owns | Produces |
 |------|------|----------|
 | API | `WhoopAPI/` and its tests | sign-in, token refresh, fetching, `[DaySummary]` (merged, used by the app through `App/Model/WhoopSource.swift`) |
-| Strap | `Strap/` and its tests | `StrapConnection`: `StrapState`, `StrapPrompt`, a stream of `HeartRateSample` (merged, held by `App/Model/AppModel.swift`; the Simulator gets `StrapConnection.simulated()`, launch with `-simulatedStrap <scenario>` to see the others, such as `charging`) |
+| Strap | `Strap/` and its tests | `StrapConnection`: `StrapState`, `StrapPrompt`, a stream of `HeartRateSample` (merged, held by `App/Model/AppModel.swift`; the Simulator gets `StrapConnection.simulated()`, launch with `-simulatedStrap <scenario>` to see the others) |
 | Store | `Store/` and its tests | saving and loading `DaySummary` and heart rate minutes (built, lives on `main`) |
 | Screens | `App/`, `Display/` and its tests | Today, Live, History, Settings |
 

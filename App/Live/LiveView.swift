@@ -86,41 +86,188 @@ struct LiveView: View {
     }
 
     private var liveReadout: some View {
-        VStack(spacing: 24) {
-            StrapStatusLabel(
-                state: model.strapState,
-                noHeartRate: model.strapPrompt == .noHeartRate,
-                battery: model.strapBattery
-            )
+        ScrollView {
+            VStack(spacing: 24) {
+                StrapStatusLabel(
+                    state: model.strapState,
+                    noHeartRate: model.strapPrompt == .noHeartRate,
+                    battery: model.strapBattery
+                )
 
-            VStack(spacing: 0) {
-                Text(model.heartRate.current.map(String.init) ?? "–")
-                    .font(.system(size: 96, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .foregroundStyle(model.strapState == .connected ? .primary : .secondary)
-                Text("bpm")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    Text(model.heartRate.current.map(String.init) ?? "–")
+                        .font(.system(size: 96, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(model.strapState == .connected ? .primary : .secondary)
+                    Text("bpm")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(model.heartRate.current.map { "\($0) beats per minute" } ?? "No reading yet")
+
+                if model.strapState == .connected,
+                   let zones = model.heartRateZones,
+                   let beatsPerMinute = model.heartRate.current
+                {
+                    ZoneBadge(zone: zones.zone(for: beatsPerMinute))
+                        .padding(.top, -12)
+                }
+
+                if let today = model.heartRateToday {
+                    TodayStats(summary: today)
+                }
+
+                VStack(spacing: 8) {
+                    HeartRateChart(recent: model.heartRate)
+                        .frame(height: 180)
+
+                    Text(model.showsSampleStrap ? "Last 5 minutes. Sample data, not from your WHOOP." : "Last 5 minutes")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let today = model.heartRateToday, !today.minutesInZone.isEmpty {
+                    ZoneTimes(minutesInZone: today.minutesInZone)
+                } else if model.heartRateZones == nil {
+                    Text("Set your max heart rate in Settings to see your heart rate zones.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                Button("Disconnect", role: .destructive) {
+                    model.forgetStrap()
+                }
+                .buttonStyle(.bordered)
+                .padding(.top, 8)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(model.heartRate.current.map { "\($0) beats per minute" } ?? "No reading yet")
+            .padding()
+        }
+    }
+}
 
-            HeartRateChart(recent: model.heartRate)
-                .frame(height: 180)
+extension HeartRateZones {
+    /// Cool for easy, hot for hard.
+    static func color(of zone: Int) -> Color {
+        switch zone {
+        case 1: .gray
+        case 2: .blue
+        case 3: .green
+        case 4: .orange
+        default: .red
+        }
+    }
+}
 
-            Text(model.showsSampleStrap ? "Last 5 minutes. Sample data, not from your WHOOP." : "Last 5 minutes")
+/// Which zone the heart rate is in right now.
+private struct ZoneBadge: View {
+    /// Nil below zone 1.
+    let zone: Int?
+
+    var body: some View {
+        if let zone {
+            Text("Zone \(zone) · \(HeartRateZones.name(of: zone))")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HeartRateZones.color(of: zone))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(HeartRateZones.color(of: zone).opacity(0.18), in: Capsule())
+                .accessibilityLabel("Zone \(zone), \(HeartRateZones.name(of: zone))")
+        } else {
+            Text("Below zone 1")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 5)
+        }
+    }
+}
+
+/// Today's average, lowest and highest heart rate.
+private struct TodayStats: View {
+    let summary: HeartRateSummary
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 0) {
+                stat("Average", summary.average)
+                stat("Lowest", summary.lowest)
+                stat("Highest", summary.highest)
+            }
+            .padding(.vertical, 12)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            Text("Today, while your strap was connected")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-
-            Spacer()
-
-            Button("Disconnect", role: .destructive) {
-                model.forgetStrap()
-            }
-            .buttonStyle(.bordered)
         }
-        .padding()
+    }
+
+    private func stat(_ label: String, _ value: Int) -> some View {
+        VStack(spacing: 2) {
+            Text(String(value))
+                .font(.system(.title2, design: .rounded).weight(.semibold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label) \(value) beats per minute")
+    }
+}
+
+/// How long today's heart rate spent in each zone, as bars.
+private struct ZoneTimes: View {
+    /// Zones 1 to 5, in that order.
+    let minutesInZone: [Int]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Time in zones today")
+                .font(.subheadline.weight(.semibold))
+
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                ForEach(Array(minutesInZone.enumerated()), id: \.offset) { index, minutes in
+                    let zone = index + 1
+                    GridRow {
+                        Text("Zone \(zone)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+
+                        GeometryReader { geometry in
+                            Capsule()
+                                .fill(.quaternary)
+                                .overlay(alignment: .leading) {
+                                    Capsule()
+                                        .fill(HeartRateZones.color(of: zone))
+                                        .frame(width: geometry.size.width * share(of: minutes))
+                                }
+                        }
+                        .frame(height: 8)
+
+                        Text(DisplayFormat.duration(TimeInterval(minutes * 60)))
+                            .font(.footnote)
+                            .monospacedDigit()
+                            .gridColumnAlignment(.trailing)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(
+                        "Zone \(zone), \(HeartRateZones.name(of: zone)), \(DisplayFormat.duration(TimeInterval(minutes * 60)))"
+                    )
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The longest zone fills the row and the others are measured against it.
+    private func share(of minutes: Int) -> CGFloat {
+        guard let longest = minutesInZone.max(), longest > 0 else { return 0 }
+        return CGFloat(minutes) / CGFloat(longest)
     }
 }
 

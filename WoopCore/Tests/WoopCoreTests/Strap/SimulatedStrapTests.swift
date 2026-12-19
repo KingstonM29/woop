@@ -109,19 +109,4 @@ struct SimulatedStrapTests {
         #expect(connection.state == .connected)
         #expect(connection.battery != nil)
     }
-
-    @Test func theChargingStrapShowsCharging() {
-        let connection = launch(.charging)
-        connection.findStrap()
-        clock.advance(by: .seconds(30))
-        #expect(connection.state == .connected)
-        #expect(connection.battery?.isCharging == true)
-    }
-
-    @Test func theSteadyStrapIsNotCharging() {
-        let connection = launch(.steady)
-        connection.findStrap()
-        clock.advance(by: .seconds(30))
-        #expect(connection.battery?.isCharging == false)
-    }
 }

@@ -73,4 +73,19 @@ import Testing
         _ = accumulator.finish()
         #expect(accumulator.finish() == nil)
     }
+
+    @Test func currentShowsTheMinuteSoFarWithoutEndingIt() {
+        var accumulator = HeartRateMinuteAccumulator()
+        #expect(accumulator.current == nil)
+
+        let start = Date(timeIntervalSince1970: 600)
+        _ = accumulator.add(HeartRateSample(time: start, beatsPerMinute: 60))
+        _ = accumulator.add(HeartRateSample(time: start.addingTimeInterval(1), beatsPerMinute: 70))
+        #expect(accumulator.current?.sampleCount == 2)
+        #expect(accumulator.current?.average == 65)
+
+        _ = accumulator.add(HeartRateSample(time: start.addingTimeInterval(2), beatsPerMinute: 80))
+        #expect(accumulator.current?.sampleCount == 3)
+        #expect(accumulator.finish()?.sampleCount == 3)
+    }
 }
